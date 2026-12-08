@@ -56,9 +56,10 @@ function normalizeCampaign(c) {
       ? {
           round: Number(c.combat.round) || 1,
           activeIndex: Number(c.combat.activeIndex) || 0,
-          combatants: c.combat.combatants
+          combatants: c.combat.combatants,
+          log: Array.isArray(c.combat.log) ? c.combat.log : []
         }
-      : { round: 1, activeIndex: 0, combatants: [] }
+      : { round: 1, activeIndex: 0, combatants: [], log: [] }
   };
 }
 

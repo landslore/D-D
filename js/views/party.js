@@ -19,6 +19,12 @@ import {
   resetSpellbookViewState
 } from './spellbook.js';
 import {
+  getCharAllFeatIds,
+  openLevelUpModal,
+  openManageFeatsModal
+} from './levelup.js';
+import { FEAT_CATEGORIES, FEAT_MAP, isFeatLevel } from '../feats2024.js';
+import {
   abilityMod,
   buildSpellSlotsForClass,
   calcAttackBonus,
@@ -545,37 +551,14 @@ export function openCharacterSheetModal(heroId, ctx, initialTab = null) {
           });
         });
 
-        // Subir de nivel (Reglas 2024)
+        // Asistente completo de Subida de Nivel (Reglas 2024)
         modalEl.querySelector('#btn-sheet-levelup')?.addEventListener('click', () => {
-          if (char.level >= 20) {
-            ctx.showToast('Ya está en nivel máximo (20).');
-            return;
-          }
-          const nextLv = char.level + 1;
-          const hitDie = cls?.hitDie || 8;
-          const conMod = abilityMod(char.abilities.con);
-          const extraSpecies = char.speciesId === 'enano' ? 1 : 0;
-          const extraTough = (char.originFeats || []).includes('duro') ? 2 : 0;
-          const avgGain = Math.max(1, Math.floor(hitDie / 2) + 1 + conMod) + extraSpecies + extraTough;
+          openLevelUpModal(heroId, ctx, () => renderSheet());
+        });
 
-          const input = prompt(
-            `Subir a ${char.name} a Nivel ${nextLv}.\n¿Cuántos PG máximos suma? (Media recomendada 2024: +${avgGain}, o introduce el resultado de tu dado en mesa + CON)`,
-            String(avgGain)
-          );
-          if (input === null) return;
-          const gain = Math.max(1, parseInt(input, 10) || avgGain);
-
-          store.mutateActiveCampaign(c => {
-            const h = c.characters.find(x => x.id === heroId);
-            if (!h) return;
-            h.level = nextLv;
-            h.hp.max += gain;
-            h.hp.current += gain;
-            if (h.hitDice) h.hitDice.total = nextLv;
-            h.spellSlots = buildSpellSlotsForClass(h.classId, nextLv, h.spellSlots);
-          });
-          ctx.showToast(`${char.name} sube a Nivel ${nextLv} (+${gain} PG máx).`);
-          renderSheet();
+        // Gestor de Dotes
+        modalEl.querySelector('#btn-manage-feats')?.addEventListener('click', () => {
+          openManageFeatsModal(heroId, ctx, () => renderSheet());
         });
 
         // Eliminar personaje
@@ -813,30 +796,66 @@ function renderSheetCombatTab(char, cls) {
 }
 
 function renderSheetFeaturesTab(char, sp) {
-  const originFeatObjs = (char.originFeats || []).map(fid => ORIGIN_FEAT_MAP[fid]).filter(Boolean);
+  const allFeatIds = getCharAllFeatIds(char);
+  const featObjs = allFeatIds
+    .map(fid => FEAT_MAP[fid] || (ORIGIN_FEAT_MAP[fid] ? { ...ORIGIN_FEAT_MAP[fid], category: 'origen', bullets: [ORIGIN_FEAT_MAP[fid].desc] } : null))
+    .filter(Boolean);
+
+  // Calcular próximo nivel en que el personaje gana Dote o +2 Característica
+  let nextFeatLv = null;
+  for (let lv = char.level + 1; lv <= 20; lv++) {
+    if (isFeatLevel(char.classId, lv)) {
+      nextFeatLv = lv;
+      break;
+    }
+  }
 
   return `
-    <div class="sheet-two-col">
-      <div>
-        <div class="card-subtle mb-2">
-          <h3 class="mb-1">Dotes de Origen (2024)</h3>
-          ${originFeatObjs.length === 0 ? '<p class="small muted">Ninguna seleccionada.</p>' : originFeatObjs.map(f => `
-            <p class="small mb-1"><strong>${escapeHtml(f.name)}:</strong> ${escapeHtml(f.desc)}</p>
-          `).join('')}
+    <div class="card-subtle mb-2">
+      <div class="flex-between mb-1" style="flex-wrap:wrap;gap:0.5rem;">
+        <div>
+          <h3>Dotes del Personaje (${featObjs.length})</h3>
+          <p class="small muted">
+            ${nextFeatLv ? `Próxima Dote o Mejora de Característica (+2): <strong>Nivel ${nextFeatLv}</strong> (al pulsar «▲ Subir Nivel»).` : 'Todas las mejoras de dotes desbloqueadas.'}
+          </p>
         </div>
+        <button class="btn btn-secondary btn-sm" id="btn-manage-feats">+ Añadir / Gestionar Dotes</button>
+      </div>
 
-        <div class="card-subtle">
-          <h3 class="mb-1">Rasgos de Especie (${escapeHtml(sp?.name || '')})</h3>
-          <ul style="margin:0;padding-left:1.1rem;" class="small">
-            ${(sp?.traits || []).map(t => `<li style="margin-bottom:0.25rem;">${escapeHtml(t)}</li>`).join('')}
-          </ul>
+      ${featObjs.length === 0 ? `<p class="small muted">Aún no tiene dotes asignadas.</p>` : `
+        <div class="feats-grid mt-1">
+          ${featObjs.map(f => {
+            const cat = FEAT_CATEGORIES[f.category] || FEAT_CATEGORIES.origen;
+            return `
+              <div class="feat-card">
+                <div>
+                  <div class="flex-between mb-1" style="gap:0.4rem;">
+                    <strong>${escapeHtml(f.name)}</strong>
+                    <span class="tag ${cat.badgeClass}">${cat.label}</span>
+                  </div>
+                  <ul class="feat-bullets">
+                    ${(f.bullets || []).map(b => `<li>${escapeHtml(b)}</li>`).join('')}
+                  </ul>
+                </div>
+              </div>
+            `;
+          }).join('')}
         </div>
+      `}
+    </div>
+
+    <div class="sheet-two-col">
+      <div class="card-subtle">
+        <h3 class="mb-1">Rasgos de Especie (${escapeHtml(sp?.name || '')})</h3>
+        <ul class="feat-bullets">
+          ${(sp?.traits || []).map(t => `<li>${escapeHtml(t)}</li>`).join('')}
+        </ul>
       </div>
 
       <div class="card-subtle">
         <div class="field">
-          <label>Rasgos de Clase, Subclase y Dotes</label>
-          <textarea class="textarea" rows="10" data-field="featuresText">${escapeHtml(char.featuresText || '')}</textarea>
+          <label>Rasgos de Clase y Subclase</label>
+          <textarea class="textarea" rows="8" data-field="featuresText">${escapeHtml(char.featuresText || '')}</textarea>
         </div>
       </div>
     </div>

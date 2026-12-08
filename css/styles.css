@@ -1854,13 +1854,154 @@ button {
 }
 
 /* ==========================================================================
+   Dotes Limpias y Asistente de Subida de Nivel (D&D 2024)
+   ========================================================================== */
+
+.levelup-banner {
+  background: var(--accent-gold-soft);
+  border: 1px solid hsla(37, 74%, 42%, 0.34);
+  border-radius: var(--radius-md);
+  padding: 0.95rem 1.1rem;
+}
+
+.feats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 0.75rem;
+}
+
+.feat-card {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 0.85rem 0.95rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  box-shadow: var(--shadow-xs);
+}
+
+.feat-card.is-owned {
+  border-color: hsla(146, 46%, 32%, 0.42);
+  background: var(--accent-hp-soft);
+}
+
+.feat-card h4 {
+  font-size: 0.96rem;
+}
+
+.feat-bullets {
+  margin: 0;
+  padding-left: 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.82rem;
+  color: var(--ink-secondary);
+  line-height: 1.44;
+}
+
+.feat-picker-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  gap: 0.6rem;
+  max-height: 290px;
+  overflow-y: auto;
+  padding-right: 0.2rem;
+}
+
+/* ==========================================================================
+   Panel de Turno Activo en Combate
+   ========================================================================== */
+
+.active-turn-panel {
+  border: 1.5px solid var(--accent-primary);
+  box-shadow: var(--shadow-md);
+}
+
+.turn-economy-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  padding: 0.55rem 0.75rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-alt);
+  border: 1px solid var(--border-subtle);
+}
+
+.economy-pill {
+  padding: 0.28rem 0.65rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+  transition: all 0.14s ease;
+}
+
+.economy-pill.used {
+  background: var(--accent-hp-soft);
+  border-color: hsla(146, 46%, 32%, 0.4);
+  color: var(--accent-hp);
+  text-decoration: line-through;
+  opacity: 0.85;
+}
+
+.active-turn-grid {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 0.9rem;
+}
+
+.turn-actions-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.turn-action-chip {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  padding: 0.48rem 0.7rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.turn-action-chip:hover {
+  background: var(--accent-primary-soft);
+  border-color: var(--accent-primary);
+}
+
+.combat-log-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.combat-log-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--ink-secondary);
+}
+
+/* ==========================================================================
    Responsive
    ========================================================================== */
 
 @media (max-width: 900px) {
   .journal-layout,
   .sheet-two-col,
-  .dm-layout {
+  .dm-layout,
+  .active-turn-grid {
     grid-template-columns: 1fr;
   }
 
