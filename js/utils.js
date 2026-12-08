@@ -205,3 +205,128 @@ export function hpHealthClass(current, max) {
   if (ratio <= 0.55) return 'is-mid';
   return '';
 }
+
+/**
+ * Formatea una duración en rondas de 6 segundos a texto claro para la mesa.
+ */
+export function formatDurationRounds(rounds) {
+  const r = Math.max(0, Math.round(Number(rounds) || 0));
+  if (r <= 0) return 'Expirado';
+  if (r === 1) return '1 ronda (6 s)';
+  if (r < 10) return `${r} rondas (${r * 6} s)`;
+  const totalSec = r * 6;
+  const totalMin = Math.floor(totalSec / 60);
+  const remSec = totalSec % 60;
+  if (totalMin < 60) {
+    if (r <= 20) return `${r} rondas (${totalMin}m${remSec ? ` ${remSec}s` : ''})`;
+    return `${totalMin} min${remSec ? ` ${remSec}s` : ''} (${r} r)`;
+  }
+  const hours = Math.floor(totalMin / 60);
+  const mins = totalMin % 60;
+  return mins > 0 ? `${hours} h ${mins} min` : `${hours} h`;
+}
+
+/**
+ * CD de Salvación de Constitución para mantener la Concentración (Reglas D&D 2024: máx. 30).
+ */
+export function calcConcentrationDC(damage) {
+  const dmg = Math.max(0, Number(damage) || 0);
+  return Math.min(30, Math.max(10, Math.floor(dmg / 2)));
+}
+
+/**
+ * Registra un conjuro o efecto con duración en la campaña (reemplazando cualquier efecto de concentración anterior del mismo lanzador).
+ */
+export function addActiveEffectToCampaign(camp, {
+  name,
+  casterId = null,
+  casterName = '',
+  targetName = '',
+  remainingRounds = 10,
+  totalRounds = 10,
+  concentration = false,
+  note = ''
+}) {
+  if (!camp || remainingRounds <= 0) return [];
+  camp.activeEffects = Array.isArray(camp.activeEffects) ? camp.activeEffects : [];
+  const ended = [];
+
+  if (concentration && casterId) {
+    const prevConc = camp.activeEffects.filter(e => e.casterId === casterId && e.concentration);
+    prevConc.forEach(e => ended.push(e.name));
+    camp.activeEffects = camp.activeEffects.filter(e => !(e.casterId === casterId && e.concentration));
+  }
+
+  // Evitar duplicar exactamente el mismo efecto no-concentración del mismo lanzador (ej. relanzar Armadura de Mago renueva duración)
+  camp.activeEffects = camp.activeEffects.filter(e => !(e.casterId === casterId && e.name === name && !concentration));
+
+  camp.activeEffects.push({
+    id: uid('eff'),
+    name,
+    casterId,
+    casterName,
+    targetName,
+    remainingRounds,
+    totalRounds: totalRounds || remainingRounds,
+    concentration: Boolean(concentration),
+    note
+  });
+
+  return ended;
+}
+
+/**
+ * Avanza el tiempo en la campaña en N rondas (1 ronda = 6 s) y devuelve los nombres de los efectos que expiraron.
+ */
+export function advanceCampaignEffects(camp, roundsDelta) {
+  if (!camp || !Array.isArray(camp.activeEffects) || roundsDelta <= 0) return [];
+  const expired = [];
+  const kept = [];
+
+  camp.activeEffects.forEach(eff => {
+    const next = (Number(eff.remainingRounds) || 0) - roundsDelta;
+    if (next <= 0) {
+      expired.push(eff);
+      // Si era concentración, limpiar estado en el héroe y combatiente
+      if (eff.concentration && eff.casterId) {
+        const hero = (camp.characters || []).find(h => h.id === eff.casterId);
+        if (hero && hero.concentratingSpell === eff.name) {
+          hero.concentratingSpell = null;
+          hero.conditions = (hero.conditions || []).filter(c => c !== 'concentrando');
+        }
+        const cmb = (camp.combat?.combatants || []).find(x => x.characterId === eff.casterId);
+        if (cmb) {
+          cmb.conditions = (cmb.conditions || []).filter(c => c !== 'concentrando');
+        }
+      }
+    } else {
+      eff.remainingRounds = next;
+      kept.push(eff);
+    }
+  });
+
+  camp.activeEffects = kept;
+  return expired;
+}
+
+/**
+ * Elimina la concentración activa de un héroe (y borra su efecto de activeEffects).
+ */
+export function dropHeroConcentration(camp, heroId) {
+  if (!camp || !heroId) return null;
+  const hero = (camp.characters || []).find(h => h.id === heroId);
+  const droppedName = hero?.concentratingSpell || null;
+  if (hero) {
+    hero.concentratingSpell = null;
+    hero.conditions = (hero.conditions || []).filter(c => c !== 'concentrando');
+  }
+  const cmb = (camp.combat?.combatants || []).find(x => x.characterId === heroId);
+  if (cmb) {
+    cmb.conditions = (cmb.conditions || []).filter(c => c !== 'concentrando');
+  }
+  if (Array.isArray(camp.activeEffects)) {
+    camp.activeEffects = camp.activeEffects.filter(e => !(e.casterId === heroId && e.concentration));
+  }
+  return droppedName;
+}
+

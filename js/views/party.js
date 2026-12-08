@@ -27,13 +27,18 @@ import {
 import { FEAT_CATEGORIES, FEAT_MAP, isFeatLevel } from '../feats2024.js';
 import {
   abilityMod,
+  addActiveEffectToCampaign,
+  advanceCampaignEffects,
   buildSpellSlotsForClass,
   calcAttackBonus,
+  calcConcentrationDC,
   calcInitiative,
   calcPassivePerception,
   calcSpellStats,
   calcSuggestedMaxHp,
+  dropHeroConcentration,
   escapeHtml,
+  formatDurationRounds,
   formatMod,
   getInitials,
   getSaveMod,
@@ -71,6 +76,28 @@ export function renderPartyView(container, ctx) {
       </div>
     </div>
 
+    ${(camp.activeEffects || []).length > 0 ? `
+      <div class="card-subtle active-effects-bar mb-2">
+        <div class="flex-between" style="flex-wrap:wrap;gap:0.5rem;">
+          <strong class="small">⏱ Conjuros y Efectos Activos (${camp.activeEffects.length})</strong>
+          <div class="flex-row" style="gap:0.3rem;">
+            <span class="small muted">Avanzar tiempo:</span>
+            <button class="btn btn-secondary btn-xs" data-party-adv="10">+1 min</button>
+            <button class="btn btn-secondary btn-xs" data-party-adv="100">+10 min</button>
+            <button class="btn btn-secondary btn-xs" data-party-adv="600">+1 h</button>
+          </div>
+        </div>
+        <div class="flex-row mt-1" style="gap:0.45rem;">
+          ${camp.activeEffects.map(eff => `
+            <span class="effect-chip ${eff.concentration ? 'is-conc' : ''}">
+              <span>${eff.concentration ? '◎ ' : '✨ '}<strong>${escapeHtml(eff.name)}</strong>${eff.casterName ? ` (${escapeHtml(eff.casterName)})` : ''} · <strong>${formatDurationRounds(eff.remainingRounds)}</strong></span>
+              <button data-party-rm-eff="${eff.id}" aria-label="Terminar efecto">×</button>
+            </span>
+          `).join('')}
+        </div>
+      </div>
+    ` : ''}
+
     ${chars.length === 0 ? `
       <div class="empty-state">
         <h3>Aún no hay aventureros en esta partida</h3>
@@ -92,16 +119,41 @@ export function renderPartyView(container, ctx) {
   container.querySelector('#btn-party-dmguide')?.addEventListener('click', () => ctx.navigate('dmguide'));
   container.querySelector('#btn-empty-dmguide')?.addEventListener('click', () => ctx.navigate('dmguide'));
 
+  container.querySelectorAll('[data-party-adv]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const delta = Number(btn.dataset.partyAdv);
+      let expNames = [];
+      store.mutateActiveCampaign(c => {
+        expNames = advanceCampaignEffects(c, delta).map(e => e.name);
+      });
+      ctx.showToast(expNames.length ? `⏱ Expiraron: ${expNames.join(', ')}` : `⏱ Tiempo avanzado (+${formatDurationRounds(delta)}).`);
+    });
+  });
+
+  container.querySelectorAll('[data-party-rm-eff]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.partyRmEff;
+      store.mutateActiveCampaign(c => {
+        const eff = (c.activeEffects || []).find(e => e.id === id);
+        c.activeEffects = (c.activeEffects || []).filter(e => e.id !== id);
+        if (eff?.concentration && eff.casterId) dropHeroConcentration(c, eff.casterId);
+      });
+    });
+  });
+
   container.querySelector('#btn-party-short-rest')?.addEventListener('click', () => {
+    let expired = [];
     store.mutateActiveCampaign(c => {
       c.characters.forEach(applyShortRest);
+      expired = advanceCampaignEffects(c, 600).map(e => e.name); // Descanso Corto = 1 hora
     });
-    ctx.showToast('Descanso Corto aplicado al grupo (recursos de descanso corto recuperados).');
+    ctx.showToast(`Descanso Corto (+1 h) aplicado.${expired.length ? ` Expiraron: ${expired.join(', ')}.` : ''}`);
   });
 
   container.querySelector('#btn-party-long-rest')?.addEventListener('click', () => {
     store.mutateActiveCampaign(c => {
       c.characters.forEach(applyLongRest);
+      advanceCampaignEffects(c, 4800); // Descanso Largo = 8 horas
       // También sincronizar vida en combate si están cargados
       (c.combat?.combatants || []).forEach(cmb => {
         if (cmb.characterId) {
@@ -113,7 +165,7 @@ export function renderPartyView(container, ctx) {
         }
       });
     });
-    ctx.showToast('Descanso Largo (2024) aplicado: PG, espacios y Dados de Golpe restaurados.');
+    ctx.showToast('Descanso Largo (8 h, Reglas 2024) aplicado: PG, espacios y Dados de Golpe restaurados.');
   });
 
   // Eventos por cada tarjeta de héroe
@@ -134,7 +186,7 @@ export function renderPartyView(container, ctx) {
     cardEl.querySelectorAll('[data-hp-delta]').forEach(btn => {
       btn.addEventListener('click', () => {
         const delta = Number(btn.dataset.hpDelta);
-        adjustHeroHp(heroId, delta);
+        adjustHeroHp(heroId, delta, ctx);
       });
     });
 
@@ -147,7 +199,7 @@ export function renderPartyView(container, ctx) {
         const val = Number(input.value);
         if (!val) return;
         const mode = e.submitter?.dataset.mode || 'dmg';
-        adjustHeroHp(heroId, mode === 'heal' ? Math.abs(val) : -Math.abs(val));
+        adjustHeroHp(heroId, mode === 'heal' ? Math.abs(val) : -Math.abs(val), ctx);
         input.value = '';
       });
     }
@@ -223,10 +275,11 @@ export function renderPartyView(container, ctx) {
       btn.addEventListener('click', () => {
         const condId = btn.dataset.removeCond;
         store.mutateActiveCampaign(c => {
-          const h = c.characters.find(x => x.id === heroId);
-          if (h) {
-            h.conditions = (h.conditions || []).filter(id => id !== condId);
-            if (condId === 'concentrando') h.concentratingSpell = null;
+          if (condId === 'concentrando') {
+            dropHeroConcentration(c, heroId);
+          } else {
+            const h = c.characters.find(x => x.id === heroId);
+            if (h) h.conditions = (h.conditions || []).filter(id => id !== condId);
           }
         });
       });
@@ -263,12 +316,14 @@ export function renderPartyView(container, ctx) {
   });
 }
 
-function adjustHeroHp(heroId, delta) {
+function adjustHeroHp(heroId, delta, ctx) {
+  let concToast = '';
   store.mutateActiveCampaign(c => {
     const h = c.characters.find(x => x.id === heroId);
     if (!h) return;
     if (delta < 0) {
-      let dmg = Math.abs(delta);
+      const rawDamage = Math.abs(delta);
+      let dmg = rawDamage;
       // Primero absorben los PG temporales
       if ((h.hp.temp || 0) > 0) {
         const absorbed = Math.min(h.hp.temp, dmg);
@@ -276,6 +331,21 @@ function adjustHeroHp(heroId, delta) {
         dmg -= absorbed;
       }
       h.hp.current = Math.max(0, h.hp.current - dmg);
+
+      const isConc = Boolean(h.concentratingSpell || (h.conditions || []).includes('concentrando'));
+      if (isConc && rawDamage > 0) {
+        const spName = h.concentratingSpell || 'su conjuro';
+        if (h.hp.current <= 0) {
+          dropHeroConcentration(c, h.id);
+          concToast = `⚠ ${h.name} cayó a 0 PG y perdió la concentración en ${spName}.`;
+        } else {
+          const dc = calcConcentrationDC(rawDamage);
+          if (c.combat) {
+            c.combat.pendingConcentration = { heroId: h.id, heroName: h.name, spellName: spName, damage: rawDamage, dc };
+          }
+          concToast = `⚠ ¡${h.name} debe tirar Salvación de CON CD ${dc} para mantener ${spName}!`;
+        }
+      }
     } else {
       h.hp.current = Math.min(h.hp.max, h.hp.current + delta);
       if (h.hp.current > 0 && h.deathSaves) {
@@ -289,6 +359,7 @@ function adjustHeroHp(heroId, delta) {
       combatant.maxHp = h.hp.max;
     }
   });
+  if (concToast && ctx?.showToast) ctx.showToast(concToast);
 }
 
 function applyShortRest(char) {
