@@ -1,25 +1,109 @@
 {
   "schemaVersion": 1,
-  "consolidatedAt": "2026-12-08T16:50:00.000Z",
-  "updatedAt": "2026-12-08T16:50:00.000Z",
-  "activeCampaignId": "camp-ejemplo-familia",
+  "consolidatedAt": "2026-12-08T17:25:00.000Z",
+  "updatedAt": "2026-12-08T17:25:00.000Z",
+  "activeCampaignId": "camp-dragon-heist",
   "campaigns": [
     {
-      "id": "camp-ejemplo-familia",
-      "name": "Aventura en las Colinas del Dragón (Ejemplo)",
-      "subtitle": "Partida familiar de demostración · D&D 5e (2024)",
-      "dmName": "Máster",
-      "setting": "Valle de Piedra Clara",
-      "notes": "Esta es una campaña de ejemplo para que podáis probar la web desde el primer minuto. Podéis editarla, cambiar nombres o crear una partida nueva desde la pestaña Partidas.",
-      "createdAt": "2026-12-08T16:50:00.000Z",
-      "updatedAt": "2026-12-08T16:50:00.000Z",
+      "id": "camp-dragon-heist",
+      "name": "El Golpe de los Dragones",
+      "subtitle": "Guía del Máster paso a paso · Aguas Profundas (Niveles 1–5)",
+      "dmName": "Papá (DM)",
+      "setting": "Aguas Profundas (Costa de la Espada)",
+      "notes": "Campaña principal objetivo. Usa la pestaña 'Guía del Máster' para dirigir escena a escena los 4 capítulos, lanzar los combates y anotar tus decisiones.",
+      "adventureId": "dragon-heist",
+      "dmProgress": {
+        "currentSceneId": "dh-s1",
+        "completedScenes": [],
+        "sceneNotes": {},
+        "selectedVillain": "otono",
+        "customScenes": []
+      },
+      "createdAt": "2026-12-08T17:25:00.000Z",
+      "updatedAt": "2026-12-08T17:25:00.000Z",
+      "characters": [],
+      "sessions": [],
+      "quests": [
+        {
+          "id": "dh-q1",
+          "title": "Cap. 1: Encontrar a Floon Blagmaar por encargo de Volo",
+          "notes": "Volo ofrece 100 monedas de oro a cada aventurero (aunque al final pagará con la Mansión Cráneo de Troll).",
+          "status": "active"
+        },
+        {
+          "id": "dh-q2",
+          "title": "Recordatorio: Respetar el Código Legal de Aguas Profundas",
+          "notes": "La Guardia Urbana ayuda a los ciudadanos honestos; investigar y negociar suele dar mejores resultados que pelear en mitad de la calle.",
+          "status": "active"
+        }
+      ],
+      "npcs": [
+        {
+          "id": "dh-npc-durnan",
+          "name": "Durnan",
+          "attitude": "ally",
+          "location": "Posada El Portal Bostezante",
+          "notes": "Dueño veterano y exaventurero. Defiende su taberna con un espadón si sube algún monstruo del pozo."
+        },
+        {
+          "id": "dh-npc-volo",
+          "name": "Volothamp \"Volo\" Geddarm",
+          "attitude": "ally",
+          "location": "El Portal Bostezante",
+          "notes": "Escritor famoso y algo distraído. Contrata al grupo para encontrar a su amigo Floon."
+        },
+        {
+          "id": "dh-npc-renaer",
+          "name": "Renaer Neverember",
+          "attitude": "ally",
+          "location": "Aguas Profundas",
+          "notes": "Hijo del anterior Señor Abierto. Noble amable; los secuestradores confundieron a Floon con él."
+        },
+        {
+          "id": "dh-npc-floon",
+          "name": "Floon Blagmaar",
+          "attitude": "ally",
+          "location": "Aguas Profundas",
+          "notes": "Amigo carismático de Volo, desaparecido tras salir de El Dragón Ensartado."
+        },
+        {
+          "id": "dh-npc-lif",
+          "name": "Lif (el fantasma)",
+          "attitude": "neutral",
+          "location": "Mansión Cráneo de Troll",
+          "notes": "Antiguo tabernero espectral. Si cuidan la taberna, se vuelve un simpático ayudante."
+        }
+      ],
+      "combat": {
+        "round": 1,
+        "activeIndex": 0,
+        "combatants": []
+      }
+    },
+    {
+      "id": "camp-tumba-piedra",
+      "name": "La Tumba de la Orden de Piedra (Iniciación Nv. 1)",
+      "subtitle": "Aventura completa de calentamiento · Nivel 1 (1–2 sesiones)",
+      "dmName": "Papá (DM)",
+      "setting": "Aldea de Robledal (camino a Aguas Profundas)",
+      "notes": "Aventura corta 100% guiada ideal para la primera tarde en familia antes de llegar a Aguas Profundas. Incluye 3 personajes de ejemplo que podéis usar o cambiar por los vuestros.",
+      "adventureId": "tumba-piedra",
+      "dmProgress": {
+        "currentSceneId": "tp-s1",
+        "completedScenes": [],
+        "sceneNotes": {},
+        "selectedVillain": "",
+        "customScenes": []
+      },
+      "createdAt": "2026-12-08T17:25:00.000Z",
+      "updatedAt": "2026-12-08T17:25:00.000Z",
       "characters": [
         {
           "id": "char-ejemplo-1",
           "name": "Bram Escudoferreo",
           "playerName": "Jugador 1",
           "color": "#a63a2b",
-          "level": 2,
+          "level": 1,
           "classId": "guerrero",
           "subclass": "",
           "backgroundId": "soldado",
@@ -31,15 +115,14 @@
           "ac": 18,
           "speed": 30,
           "initiativeBonus": 0,
-          "hp": { "current": 24, "max": 24, "temp": 0 },
-          "hitDice": { "die": 10, "total": 2, "used": 0 },
+          "hp": { "current": 14, "max": 14, "temp": 0 },
+          "hitDice": { "die": 10, "total": 1, "used": 0 },
           "deathSaves": { "successes": 0, "failures": 0 },
           "heroicInspiration": false,
           "spellAbility": null,
           "spellSlots": {},
           "resources": [
-            { "id": "res-1", "name": "Segundo Aliento", "max": 2, "current": 2, "recharge": "short" },
-            { "id": "res-2", "name": "Acción Súbita", "max": 1, "current": 1, "recharge": "short" }
+            { "id": "res-1", "name": "Segundo Aliento", "max": 2, "current": 2, "recharge": "short" }
           ],
           "conditions": [],
           "attacks": [
@@ -47,17 +130,17 @@
             { "name": "Jabalina", "ability": "str", "proficient": true, "damage": "1d6 perforante", "mastery": "Ralentizar (Slow)" }
           ],
           "spellsText": "",
-          "featuresText": "• Estilo de Combate: Defensa (+1 CA con armadura)\n• Segundo Aliento (1d10 + 2 PG, Acción Adicional)\n• Acción Súbita (1/descanso corto)\n• Maestría de Armas (3 armas)",
-          "equipment": "Cota de malla, escudo, martillo de guerra, 4 jabalinas, mochila de explorador, 2 pociones de curación, antorchas y cuerda.",
-          "coins": { "cp": 0, "sp": 12, "ep": 0, "gp": 28, "pp": 0 },
-          "notes": "Enano protector del grupo. Siempre comprueba si hay trampas golpeando el suelo con su martillo."
+          "featuresText": "• Estilo de Combate: Defensa\n• Segundo Aliento (2 usos en 2024, 1d10 + 1 PG)\n• Maestría de Armas (3 armas)",
+          "equipment": "Cota de malla, escudo, martillo de guerra, 4 jabalinas, mochila de explorador, antorchas y cuerda.",
+          "coins": { "cp": 0, "sp": 10, "ep": 0, "gp": 15, "pp": 0 },
+          "notes": "Enano protector del grupo."
         },
         {
           "id": "char-ejemplo-2",
           "name": "Lyra Brisaluna",
           "playerName": "Jugador 2",
           "color": "#2e548a",
-          "level": 2,
+          "level": 1,
           "classId": "mago",
           "subclass": "",
           "backgroundId": "sabio",
@@ -69,13 +152,13 @@
           "ac": 12,
           "speed": 30,
           "initiativeBonus": 0,
-          "hp": { "current": 14, "max": 14, "temp": 0 },
-          "hitDice": { "die": 6, "total": 2, "used": 0 },
+          "hp": { "current": 8, "max": 8, "temp": 0 },
+          "hitDice": { "die": 6, "total": 1, "used": 0 },
           "deathSaves": { "successes": 0, "failures": 0 },
           "heroicInspiration": true,
           "spellAbility": "int",
           "spellSlots": {
-            "1": { "max": 3, "used": 0 }
+            "1": { "max": 2, "used": 0 }
           },
           "resources": [
             { "id": "res-3", "name": "Recuperación Arcana", "max": 1, "current": 1, "recharge": "long" }
@@ -85,18 +168,18 @@
             { "name": "Descarga de Fuego (Truco)", "ability": "int", "proficient": true, "damage": "1d10 fuego", "mastery": "" },
             { "name": "Rayo de Escarcha (Truco)", "ability": "int", "proficient": true, "damage": "1d8 frío", "mastery": "" }
           ],
-          "spellsText": "Trucos: Descarga de Fuego, Rayo de Escarcha, Luz, Mano de Mago\nNivel 1: Armadura de Mago, Escudo, Proyectil Mágico, Detectar Magia (Ritual), Dormir",
-          "featuresText": "• Libro de Conjuros y Adepto Ritual\n• Recuperación Arcana (1/día en Descanso Corto)\n• Erudito (Pericia en Conocimiento Arcano)\n• Trance Élfico (Descanso Largo en 4 h)",
-          "equipment": "Bastón arcano, libro de conjuros encuadernado en azul, túnica de viaje, 1 poción de curación, tintero y pergaminos.",
-          "coins": { "cp": 0, "sp": 5, "ep": 0, "gp": 22, "pp": 0 },
-          "notes": "Colecciona mapas antiguos y busca pistas sobre la Torre de las Estrellas."
+          "spellsText": "Trucos: Descarga de Fuego, Rayo de Escarcha, Luz, Mano de Mago\nNivel 1: Armadura de Mago, Escudo, Proyectil Mágico, Detectar Magia (Ritual)",
+          "featuresText": "• Libro de Conjuros y Adepto Ritual\n• Recuperación Arcana (1/día en Descanso Corto)\n• Trance Élfico",
+          "equipment": "Bastón arcano, libro de conjuros, túnica de viaje, tintero y pergaminos.",
+          "coins": { "cp": 0, "sp": 5, "ep": 0, "gp": 15, "pp": 0 },
+          "notes": "Curiosa y amante de los acertijos antiguos."
         },
         {
           "id": "char-ejemplo-3",
           "name": "Pip Piesligeros",
           "playerName": "Jugador 3",
           "color": "#2f6e49",
-          "level": 2,
+          "level": 1,
           "classId": "picaro",
           "subclass": "",
           "backgroundId": "vagabundo",
@@ -108,8 +191,8 @@
           "ac": 14,
           "speed": 30,
           "initiativeBonus": 0,
-          "hp": { "current": 17, "max": 17, "temp": 0 },
-          "hitDice": { "die": 8, "total": 2, "used": 0 },
+          "hp": { "current": 10, "max": 10, "temp": 0 },
+          "hitDice": { "die": 8, "total": 1, "used": 0 },
           "deathSaves": { "successes": 0, "failures": 0 },
           "heroicInspiration": false,
           "spellAbility": null,
@@ -124,51 +207,140 @@
             { "name": "Arco corto", "ability": "dex", "proficient": true, "damage": "1d6 perforante", "mastery": "Hostigar (Vex)" }
           ],
           "spellsText": "",
-          "featuresText": "• Ataque Furtivo (+1d6)\n• Pericia (Percepción y Sigilo)\n• Acción Astuta (Correr, Destrabarse o Esconderse como Acción Adicional)\n• Maestría de Armas (Hostigar y Muesca)",
-          "equipment": "Armadura de cuero, espada corta, 2 dagas, arco corto + 20 flechas, herramientas de ladrón, linterna sorda y raciones extra de queso.",
-          "coins": { "cp": 8, "sp": 15, "ep": 0, "gp": 19, "pp": 0 },
-          "notes": "Siempre encuentra puertas secretas y guarda galletas para sobornar a cualquier perro guardián."
+          "featuresText": "• Ataque Furtivo (+1d6)\n• Pericia (Percepción y Sigilo)\n• Maestría de Armas (Hostigar y Muesca)",
+          "equipment": "Armadura de cuero, espada corta, 2 dagas, arco corto + 20 flechas, herramientas de ladrón.",
+          "coins": { "cp": 8, "sp": 10, "ep": 0, "gp": 15, "pp": 0 },
+          "notes": "Experto en trampas y puertas secretas."
         }
       ],
-      "sessions": [
-        {
-          "id": "ses-ejemplo-1",
-          "number": 1,
-          "date": "2026-12-08",
-          "title": "El Encargo de la Posada del Roble",
-          "summary": "El grupo se reunió en Villa Piedra Clara donde la posadera Marta les pidió investigar los extraños destellos verdes que salen por la noche de las antiguas ruinas en las Colinas del Dragón. En el camino evitaron una emboscada de trasgos gracias a la vista aguda de Pip.",
-          "loot": "18 PO, 1 mapa arrugado de las ruinas y una llave de bronce.",
-          "nextHook": "Los aventureros llegan a la entrada cubierta de musgo de las Ruinas del Dragón al caer la tarde."
-        }
-      ],
+      "sessions": [],
       "quests": [
         {
-          "id": "quest-1",
-          "title": "Descubrir el origen de los destellos verdes en las Colinas del Dragón",
-          "notes": "Encargo de la posadera Marta (recompensa: 60 PO y estancia gratis).",
-          "status": "active"
-        },
-        {
-          "id": "quest-2",
-          "title": "Averiguar qué puerta abre la llave de bronce encontrada en el campamento trasgo",
-          "notes": "",
+          "id": "tp-q1",
+          "title": "Rescatar a Alba antes de la medianoche",
+          "notes": "Los trasgos huyeron hacia el Bosque de Robles al norte de la aldea.",
           "status": "active"
         }
       ],
       "npcs": [
         {
-          "id": "npc-1",
-          "name": "Marta, la Posadera",
+          "id": "tp-npc-herrero",
+          "name": "Garrick, el Herrero",
           "attitude": "ally",
-          "location": "Posada del Roble (Villa Piedra Clara)",
-          "notes": "Conoce todos los rumores del valle. Nos dio provisiones para el viaje."
+          "location": "Posada del Jabalí Dorado (Robledal)",
+          "notes": "Padre de Alba. Ofrece 60 PO y forjar mejoras gratuitas."
         },
         {
-          "id": "npc-2",
-          "name": "Ruinas de las Colinas del Dragón",
-          "attitude": "place",
-          "location": "A medio día al norte del pueblo",
-          "notes": "Antigua atalaya con una cámara subterránea sellada."
+          "id": "tp-npc-alba",
+          "name": "Alba",
+          "attitude": "ally",
+          "location": "Cautiva en la Tumba de Piedra",
+          "notes": "Dejó trocitos de su pañuelo rojo para ayudar a rastrearla."
+        },
+        {
+          "id": "tp-npc-posadera",
+          "name": "Berta, la Posadera",
+          "attitude": "ally",
+          "location": "Posada del Jabalí Dorado",
+          "notes": "Regala 2 pociones de curación al grupo antes de partir."
+        }
+      ],
+      "combat": {
+        "round": 1,
+        "activeIndex": 0,
+        "combatants": []
+      }
+    },
+    {
+      "id": "camp-torre-lechuza",
+      "name": "El Misterio de la Torre de la Lechuza (Nv. 1–2)",
+      "subtitle": "Aventura completa de fantasía y puzles · Niveles 1–2 (2 sesiones)",
+      "dmName": "Papá (DM)",
+      "setting": "Puerto Brisa (Costa de la Espada)",
+      "notes": "Aventura familiar llena de humor, libros voladores, escobas traviesas, acertijos y kóbolds bromistas. Abre la pestaña 'Guía del Máster' para dirigirla paso a paso.",
+      "adventureId": "torre-lechuza",
+      "dmProgress": {
+        "currentSceneId": "tl-s1",
+        "completedScenes": [],
+        "sceneNotes": {},
+        "selectedVillain": "",
+        "customScenes": []
+      },
+      "createdAt": "2026-12-08T17:25:00.000Z",
+      "updatedAt": "2026-12-08T17:25:00.000Z",
+      "characters": [],
+      "sessions": [],
+      "quests": [
+        {
+          "id": "tl-q1",
+          "title": "Investigar la Torre de la Lechuza y rescatar al mago Barnaby",
+          "notes": "La alcaldesa Clara ofrece 75 PO y pastel de manzana gratis.",
+          "status": "active"
+        }
+      ],
+      "npcs": [
+        {
+          "id": "tl-npc-alcaldesa",
+          "name": "Alcaldesa Clara",
+          "attitude": "ally",
+          "location": "Plaza de Puerto Brisa",
+          "notes": "Entrega la llave del jardín y ofrece 75 PO."
+        },
+        {
+          "id": "tl-npc-barnaby",
+          "name": "Mago Barnaby",
+          "attitude": "ally",
+          "location": "Torre de la Lechuza",
+          "notes": "Mago anciano simpático encerrado en su despensa por error."
+        }
+      ],
+      "combat": {
+        "round": 1,
+        "activeIndex": 0,
+        "combatants": []
+      }
+    },
+    {
+      "id": "camp-cueva-cristales",
+      "name": "La Cueva de los Cristales Cantores (Nv. 2–3)",
+      "subtitle": "Aventura completa de exploración y mazmorra · Niveles 2–3 (2–3 sesiones)",
+      "dmName": "Papá (DM)",
+      "setting": "Vallehondo (Montañas del Norte)",
+      "notes": "Aventura de exploración subterránea con micónidos pacíficos, puzle musical de cristales y un jefe excavador. Abre 'Guía del Máster' para dirigirla sin preparación previa.",
+      "adventureId": "cueva-cristales",
+      "dmProgress": {
+        "currentSceneId": "cc-s1",
+        "completedScenes": [],
+        "sceneNotes": {},
+        "selectedVillain": "",
+        "customScenes": []
+      },
+      "createdAt": "2026-12-08T17:25:00.000Z",
+      "updatedAt": "2026-12-08T17:25:00.000Z",
+      "characters": [],
+      "sessions": [],
+      "quests": [
+        {
+          "id": "cc-q1",
+          "title": "Averiguar por qué se secó el manantial de Vallehondo",
+          "notes": "Elena la curandera ofrece 120 PO si restauran el agua de la Gruta de los Cristales.",
+          "status": "active"
+        }
+      ],
+      "npcs": [
+        {
+          "id": "cc-npc-elena",
+          "name": "Elena, la Curandera",
+          "attitude": "ally",
+          "location": "Vallehondo",
+          "notes": "Ofrece 120 PO y 1 poción de curación inicial."
+        },
+        {
+          "id": "cc-npc-espora",
+          "name": "Lumen, Anciano Micónido",
+          "attitude": "ally",
+          "location": "Gruta de los Hongos Luminosos",
+          "notes": "Aliado pacífico que cura al grupo y conoce la clave del puzle musical."
         }
       ],
       "combat": {

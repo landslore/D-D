@@ -50,6 +50,7 @@ export function renderPartyView(container, ctx) {
         </p>
       </div>
       <div class="section-actions">
+        ${camp.adventureId ? `<button class="btn btn-secondary btn-sm" id="btn-party-dmguide">📖 Guía del Máster</button>` : ''}
         ${chars.length > 0 ? `
           <button class="btn btn-secondary btn-sm" id="btn-party-short-rest" title="Descanso Corto para todo el grupo">Descanso Corto (Grupo)</button>
           <button class="btn btn-secondary btn-sm" id="btn-party-long-rest" title="Descanso Largo para todo el grupo (Reglas 2024)">Descanso Largo (Grupo)</button>
@@ -62,7 +63,10 @@ export function renderPartyView(container, ctx) {
       <div class="empty-state">
         <h3>Aún no hay aventureros en esta partida</h3>
         <p>Crea los personajes de tu familia con el generador paso a paso de D&D 5e (2024) para llevar sus puntos de golpe, conjuros, recursos y equipo en la mesa.</p>
-        <button class="btn btn-primary" id="btn-empty-create">+ Crear primer personaje</button>
+        <div class="flex-row" style="justify-content:center;">
+          <button class="btn btn-primary" id="btn-empty-create">+ Crear primer personaje</button>
+          ${camp.adventureId ? `<button class="btn btn-secondary" id="btn-empty-dmguide">📖 Ver Guía del Máster</button>` : ''}
+        </div>
       </div>
     ` : `
       <div class="party-grid">
@@ -73,6 +77,8 @@ export function renderPartyView(container, ctx) {
 
   container.querySelector('#btn-goto-generator')?.addEventListener('click', () => ctx.navigate('generator'));
   container.querySelector('#btn-empty-create')?.addEventListener('click', () => ctx.navigate('generator'));
+  container.querySelector('#btn-party-dmguide')?.addEventListener('click', () => ctx.navigate('dmguide'));
+  container.querySelector('#btn-empty-dmguide')?.addEventListener('click', () => ctx.navigate('dmguide'));
 
   container.querySelector('#btn-party-short-rest')?.addEventListener('click', () => {
     store.mutateActiveCampaign(c => {
