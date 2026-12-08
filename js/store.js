@@ -44,6 +44,8 @@ function normalizeCampaign(c) {
     dmName: c.dmName || 'Máster',
     setting: c.setting || '',
     notes: c.notes || '',
+    adventureId: c.adventureId || null,
+    dmProgress: c.dmProgress || null,
     createdAt: c.createdAt || new Date().toISOString(),
     updatedAt: c.updatedAt || new Date().toISOString(),
     characters: Array.isArray(c.characters) ? c.characters : [],

@@ -5,6 +5,7 @@
 import { store } from './store.js';
 import { escapeHtml, formatDateTime, todayISO } from './utils.js';
 import { renderPartyView } from './views/party.js';
+import { renderDmGuideView } from './views/dmguide.js';
 import { renderGeneratorView } from './views/generator.js';
 import { renderCombatView } from './views/combat.js';
 import { renderJournalView } from './views/journal.js';
@@ -17,6 +18,7 @@ let modalCleanup = null;
 
 const ROUTES = [
   { id: 'party', label: 'Grupo y Mesa' },
+  { id: 'dmguide', label: 'Guía del Máster' },
   { id: 'combat', label: 'Combate' },
   { id: 'journal', label: 'Diario y Misiones' },
   { id: 'generator', label: 'Crear Personaje' },
@@ -343,6 +345,9 @@ function renderApp() {
   switch (currentRoute) {
     case 'party':
       renderPartyView(mainEl, ctx);
+      break;
+    case 'dmguide':
+      renderDmGuideView(mainEl, ctx);
       break;
     case 'generator':
       renderGeneratorView(mainEl, ctx);
