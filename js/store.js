@@ -52,14 +52,32 @@ function normalizeCampaign(c) {
     sessions: Array.isArray(c.sessions) ? c.sessions : [],
     quests: Array.isArray(c.quests) ? c.quests : [],
     npcs: Array.isArray(c.npcs) ? c.npcs : [],
+    activeEffects: Array.isArray(c.activeEffects) ? c.activeEffects : [],
     combat: c.combat && Array.isArray(c.combat.combatants)
       ? {
+          phase: c.combat.phase || (c.combat.combatants.length > 0 ? 'active' : 'setup'),
           round: Number(c.combat.round) || 1,
           activeIndex: Number(c.combat.activeIndex) || 0,
           combatants: c.combat.combatants,
-          log: Array.isArray(c.combat.log) ? c.combat.log : []
+          log: Array.isArray(c.combat.log) ? c.combat.log : [],
+          grid: c.combat.grid && c.combat.grid.cols
+            ? {
+                cols: Number(c.combat.grid.cols) || 12,
+                rows: Number(c.combat.grid.rows) || 8,
+                cells: c.combat.grid.cells && typeof c.combat.grid.cells === 'object' ? c.combat.grid.cells : {}
+              }
+            : { cols: 12, rows: 8, cells: {} },
+          pendingConcentration: c.combat.pendingConcentration || null
         }
-      : { round: 1, activeIndex: 0, combatants: [], log: [] }
+      : {
+          phase: 'setup',
+          round: 1,
+          activeIndex: 0,
+          combatants: [],
+          log: [],
+          grid: { cols: 12, rows: 8, cells: {} },
+          pendingConcentration: null
+        }
   };
 }
 

@@ -325,38 +325,46 @@ export function renderDmGuideView(container, ctx) {
     });
   });
 
-  // Lanzar encuentro directamente al rastreador de combate
+  // Lanzar encuentro directamente al rastreador de combate (en fase Pedir Iniciativas)
   container.querySelector('#btn-launch-encounter')?.addEventListener('click', () => {
     store.mutateActiveCampaign(c => {
-      const existing = c.combat.combatants;
-      // Asegurar que todos los héroes del grupo estén cargados
+      // Conservar héroes y limpiar enemigos de encuentros anteriores
+      const heroesOnly = (c.combat.combatants || []).filter(x => x.type === 'hero');
       c.characters.forEach(hero => {
-        const found = existing.find(x => x.characterId === hero.id);
+        const found = heroesOnly.find(x => x.characterId === hero.id);
         if (found) {
           found.hp = hero.hp.current;
           found.maxHp = hero.hp.max;
           found.ac = hero.ac;
+          found.initiative = '';
+          found.initBonus = calcInitiative(hero);
+          found.conditions = [...(hero.conditions || [])];
+          found.turnState = { action: false, bonus: false, reaction: false, move: false };
+          found.movedFeetThisTurn = 0;
         } else {
-          existing.push({
+          heroesOnly.push({
             id: uid('cmb'),
             characterId: hero.id,
             name: hero.name,
             type: 'hero',
-            initiative: 0,
+            initiative: '',
             initBonus: calcInitiative(hero),
             hp: hero.hp.current,
             maxHp: hero.hp.max,
             ac: hero.ac,
             conditions: [...(hero.conditions || [])],
+            turnState: { action: false, bonus: false, reaction: false, move: false },
+            movedFeetThisTurn: 0,
             note: hero.playerName || ''
           });
         }
       });
+
       // Añadir enemigos del encuentro
       (scene.encounters || []).forEach(mon => {
         const count = Math.max(1, mon.count || 1);
         for (let i = 1; i <= count; i++) {
-          existing.push({
+          heroesOnly.push({
             id: uid('cmb'),
             characterId: null,
             name: count > 1 ? `${mon.name} ${i}` : mon.name,
@@ -367,14 +375,20 @@ export function renderDmGuideView(container, ctx) {
             maxHp: mon.hp,
             ac: mon.ac,
             conditions: [],
+            turnState: { action: false, bonus: false, reaction: false, move: false },
+            movedFeetThisTurn: 0,
             note: mon.stats || ''
           });
         }
       });
+
+      c.combat.combatants = heroesOnly;
+      c.combat.phase = 'setup';
       c.combat.round = 1;
       c.combat.activeIndex = 0;
+      c.combat.pendingConcentration = null;
     });
-    ctx.showToast('Encuentro cargado en Combate. ¡Tira iniciativa en la mesa!');
+    ctx.showToast('Encuentro cargado. ¡Pide las iniciativas en la mesa para empezar la Ronda 1!');
     ctx.navigate('combat');
   });
 

@@ -9,7 +9,13 @@ import {
   STARTER_SPELLS_BY_CLASS,
   getRecommendedSpellLimits
 } from '../spells2024.js';
-import { escapeHtml, formatMod, uid } from '../utils.js';
+import {
+  addActiveEffectToCampaign,
+  dropHeroConcentration,
+  escapeHtml,
+  formatMod,
+  uid
+} from '../utils.js';
 
 let spellSubMode = 'today'; // 'today' | 'catalog'
 let catalogSearch = '';
@@ -155,7 +161,7 @@ function renderTodaySpellsMode(char, cls, myCantrips, myPrepared, castLog) {
                   ${sp.concentration ? `<span class="tag tag-gold">Conc.</span>` : ''}
                 </div>
               </div>
-              <p class="small muted mb-1">${escapeHtml(sp.range)} · ${escapeHtml(sp.school)}</p>
+              <p class="small muted mb-1">${escapeHtml(sp.range)} · ${escapeHtml(sp.duration || 'Instantáneo')} · ${escapeHtml(sp.school)}</p>
               <p class="small spell-summary">${escapeHtml(sp.summary)}</p>
               <div class="flex-between mt-1" style="padding-top:0.45rem;border-top:1px solid var(--border-subtle);">
                 <button class="btn btn-secondary btn-xs" data-cast-cantrip="${sp.id}">✨ Lanzar truco</button>
@@ -191,7 +197,7 @@ function renderTodaySpellsMode(char, cls, myCantrips, myPrepared, castLog) {
                   </div>
                 </div>
                 <div class="flex-between small muted mb-1">
-                  <span>${escapeHtml(sp.castingTime)} · ${escapeHtml(sp.range)}</span>
+                  <span>${escapeHtml(sp.castingTime)} · ${escapeHtml(sp.range)} · <strong>${escapeHtml(sp.duration || 'Instantáneo')}</strong></span>
                   ${castCount > 0 ? `<strong style="color:var(--accent-magic);">Lanzado hoy ×${castCount}</strong>` : ''}
                 </div>
                 <p class="small spell-summary">${escapeHtml(sp.summary)}</p>
@@ -358,9 +364,8 @@ export function bindSpellbookEvents(modalEl, heroId, updateHero, rerender, ctx) 
 
   // Soltar concentración
   modalEl.querySelector('#btn-drop-conc')?.addEventListener('click', () => {
-    updateHero(h => {
-      h.concentratingSpell = null;
-      h.conditions = (h.conditions || []).filter(x => x !== 'concentrando');
+    updateHero((h, c) => {
+      dropHeroConcentration(c, h.id);
     }, true);
     ctx.showToast('Concentración finalizada.');
   });
@@ -441,19 +446,34 @@ export function bindSpellbookEvents(modalEl, heroId, updateHero, rerender, ctx) 
     btn.addEventListener('click', () => {
       const id = btn.dataset.castCantrip;
       let toastMsg = '';
-      updateHero(h => {
+      updateHero((h, c) => {
         const { map } = getAllSpellsForChar(h);
         const sp = map[id];
         if (!sp) return;
         h.castLog = Array.isArray(h.castLog) ? h.castLog : [];
         h.castLog.push({ spellId: sp.id, name: sp.name, slotLevel: 0, time: Date.now() });
+        if (sp.durationRounds > 0) {
+          addActiveEffectToCampaign(c, {
+            name: sp.name,
+            casterId: h.id,
+            casterName: h.name,
+            remainingRounds: sp.durationRounds,
+            totalRounds: sp.durationRounds,
+            concentration: sp.concentration,
+            note: sp.summary
+          });
+        }
         if (sp.concentration) {
           h.concentratingSpell = sp.name;
           h.conditions = h.conditions || [];
           if (!h.conditions.includes('concentrando')) h.conditions.push('concentrando');
-          toastMsg = `${h.name} lanza ${sp.name} (Concentración activa).`;
+          const cmb = (c.combat?.combatants || []).find(x => x.characterId === h.id);
+          if (cmb && !(cmb.conditions || []).includes('concentrando')) {
+            cmb.conditions = [...(cmb.conditions || []), 'concentrando'];
+          }
+          toastMsg = `${h.name} lanza ${sp.name} (${sp.duration || 'Conc.'}). Concentración activa.`;
         } else {
-          toastMsg = `${h.name} lanza el truco ${sp.name}.`;
+          toastMsg = `${h.name} lanza el truco ${sp.name}${sp.durationRounds > 0 ? ` (${sp.duration})` : ''}.`;
         }
       }, true);
       if (toastMsg) ctx.showToast(toastMsg);
@@ -466,7 +486,7 @@ export function bindSpellbookEvents(modalEl, heroId, updateHero, rerender, ctx) 
       const id = btn.dataset.castSpell;
       const lv = Number(btn.dataset.castLv);
       let toastMsg = '';
-      updateHero(h => {
+      updateHero((h, c) => {
         const { map } = getAllSpellsForChar(h);
         const sp = map[id];
         const slot = h.spellSlots?.[lv];
@@ -475,15 +495,32 @@ export function bindSpellbookEvents(modalEl, heroId, updateHero, rerender, ctx) 
         h.castLog = Array.isArray(h.castLog) ? h.castLog : [];
         h.castLog.push({ spellId: sp.id, name: sp.name, slotLevel: lv, time: Date.now() });
 
+        let endedPrev = [];
+        if (sp.durationRounds > 0) {
+          endedPrev = addActiveEffectToCampaign(c, {
+            name: sp.name,
+            casterId: h.id,
+            casterName: h.name,
+            remainingRounds: sp.durationRounds,
+            totalRounds: sp.durationRounds,
+            concentration: sp.concentration,
+            note: sp.summary
+          });
+        }
+
         const rem = slot.max - slot.used;
         if (sp.concentration) {
-          const prev = h.concentratingSpell && h.concentratingSpell !== sp.name ? ` (termina ${h.concentratingSpell})` : '';
+          const prev = endedPrev.length ? ` (termina ${endedPrev.join(', ')})` : '';
           h.concentratingSpell = sp.name;
           h.conditions = h.conditions || [];
           if (!h.conditions.includes('concentrando')) h.conditions.push('concentrando');
-          toastMsg = `${h.name} lanza ${sp.name} (Nv.${lv}). Quedan ${rem}/${slot.max}. Concentración activa${prev}.`;
+          const cmb = (c.combat?.combatants || []).find(x => x.characterId === h.id);
+          if (cmb && !(cmb.conditions || []).includes('concentrando')) {
+            cmb.conditions = [...(cmb.conditions || []), 'concentrando'];
+          }
+          toastMsg = `${h.name} lanza ${sp.name} (Nv.${lv}, ${sp.duration || 'Conc.'}). Quedan ${rem}/${slot.max}${prev}.`;
         } else {
-          toastMsg = `${h.name} lanza ${sp.name} (Nv.${lv}). Quedan ${rem}/${slot.max} espacios.`;
+          toastMsg = `${h.name} lanza ${sp.name} (Nv.${lv}${sp.durationRounds > 0 ? `, ${sp.duration}` : ''}). Quedan ${rem}/${slot.max} espacios.`;
         }
       }, true);
       if (toastMsg) ctx.showToast(toastMsg);
@@ -495,18 +532,33 @@ export function bindSpellbookEvents(modalEl, heroId, updateHero, rerender, ctx) 
     btn.addEventListener('click', () => {
       const id = btn.dataset.castRitual;
       let toastMsg = '';
-      updateHero(h => {
+      updateHero((h, c) => {
         const { map } = getAllSpellsForChar(h);
         const sp = map[id];
         if (!sp) return;
         h.castLog = Array.isArray(h.castLog) ? h.castLog : [];
         h.castLog.push({ spellId: sp.id, name: sp.name, slotLevel: 'ritual', time: Date.now() });
+        if (sp.durationRounds > 0) {
+          addActiveEffectToCampaign(c, {
+            name: sp.name,
+            casterId: h.id,
+            casterName: h.name,
+            remainingRounds: sp.durationRounds,
+            totalRounds: sp.durationRounds,
+            concentration: sp.concentration,
+            note: sp.summary
+          });
+        }
         if (sp.concentration) {
           h.concentratingSpell = sp.name;
           h.conditions = h.conditions || [];
           if (!h.conditions.includes('concentrando')) h.conditions.push('concentrando');
+          const cmb = (c.combat?.combatants || []).find(x => x.characterId === h.id);
+          if (cmb && !(cmb.conditions || []).includes('concentrando')) {
+            cmb.conditions = [...(cmb.conditions || []), 'concentrando'];
+          }
         }
-        toastMsg = `${h.name} lanza ${sp.name} como Ritual (sin gastar espacio).`;
+        toastMsg = `${h.name} lanza ${sp.name} como Ritual (${sp.duration || 'sin gastar espacio'}).`;
       }, true);
       if (toastMsg) ctx.showToast(toastMsg);
     });

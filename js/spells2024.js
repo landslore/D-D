@@ -1084,6 +1084,85 @@ export const SPELLS_2024 = [
   }
 ];
 
+/**
+ * Duración oficial (D&D 2024) en texto legible y en rondas de combate (1 ronda = 6 segundos).
+ * 0 = Instantáneo.
+ */
+const SPELL_DURATIONS_2024 = {
+  // Trucos con duración
+  'garrote-magico': ['1 minuto', 10],
+  'guia': ['1 minuto', 10],
+  'ilusion-menor': ['1 minuto', 10],
+  'luz': ['1 hora', 600],
+  'mano-mago': ['1 minuto', 10],
+  'prestidigitacion': ['1 hora', 600],
+  'producir-llama': ['10 minutos', 100],
+  'taumaturgia': ['1 minuto', 10],
+  'destello-estelar': ['1 ronda', 1],
+  'rayo-escarcha': ['1 ronda', 1],
+  'burla-danina': ['1 ronda', 1],
+
+  // Nivel 1
+  'armadura-agathys': ['1 hora', 600],
+  'armadura-mago': ['8 horas', 4800],
+  'bendicion': ['1 minuto', 10],
+  'buenas-bayas': ['24 horas', 14400],
+  'caida-pluma': ['1 minuto', 10],
+  'detectar-magia': ['10 minutos', 100],
+  'disfrazarse': ['1 hora', 600],
+  'dormir': ['1 minuto', 10],
+  'encontrar-familiar': ['Permanente', 0],
+  'enmaranar': ['1 minuto', 10],
+  'entender-idiomas': ['1 hora', 600],
+  'escudo': ['1 ronda', 1],
+  'escudo-fe': ['10 minutos', 100],
+  'fuego-feerico': ['1 minuto', 10],
+  'hablar-animales': ['10 minutos', 100],
+  'hechizar-persona': ['1 hora', 600],
+  'heroismo': ['1 minuto', 10],
+  'maleficio': ['1 hora', 600],
+  'marca-cazador': ['1 hora', 600],
+  'risa-horrible': ['1 minuto', 10],
+  'saeta-guia': ['1 ronda', 1],
+  'santuario': ['1 minuto', 10],
+
+  // Nivel 2
+  'arma-espiritual': ['1 minuto', 10],
+  'ayuda': ['8 horas', 4800],
+  'calentar-metal': ['1 minuto', 10],
+  'crecimiento-espinas': ['10 minutos', 100],
+  'detectar-pensamientos': ['1 minuto', 10],
+  'imagen-multiple': ['1 minuto', 10],
+  'inmovilizar-persona': ['1 minuto', 10],
+  'invisibilidad': ['1 hora', 600],
+  'pasar-sin-rastro': ['1 hora', 600],
+  'rayo-lunar': ['1 minuto', 10],
+  'silencio': ['10 minutos', 100],
+  'sugestion': ['8 horas', 4800],
+  'telarana': ['1 hora', 600],
+
+  // Nivel 3
+  'acelerar': ['1 minuto', 10],
+  'aura-vitalidad': ['1 minuto', 10],
+  'conjurar-animales': ['10 minutos', 100],
+  'espiritus-guardianes': ['10 minutos', 100],
+  'llamar-relampago': ['10 minutos', 100],
+  'patron-hipnotico': ['1 minuto', 10],
+  'volar': ['10 minutos', 100],
+
+  // Nivel 4 y 5
+  'custodia-muerte': ['8 horas', 4800],
+  'destierro': ['1 minuto', 10],
+  'muro-fuego': ['1 minuto', 10],
+  'polimorfar': ['1 hora', 600]
+};
+
+SPELLS_2024.forEach(sp => {
+  const dur = SPELL_DURATIONS_2024[sp.id];
+  sp.duration = dur ? dur[0] : 'Instantáneo';
+  sp.durationRounds = dur ? dur[1] : 0;
+});
+
 export const SPELL_MAP = Object.fromEntries(SPELLS_2024.map(s => [s.id, s]));
 
 /**
