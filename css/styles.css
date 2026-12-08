@@ -865,6 +865,12 @@ button {
   gap: 0.55rem;
 }
 
+.resource-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
 .resource-row {
   display: flex;
   align-items: center;
@@ -876,6 +882,63 @@ button {
 .resource-label {
   color: var(--ink-secondary);
   font-weight: 600;
+}
+
+.resource-label-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-weight: 600;
+  font-size: 0.82rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.resource-label-btn:hover {
+  color: var(--accent-primary);
+}
+
+.resource-help-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface-alt);
+  color: var(--ink-muted);
+  font-size: 0.68rem;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.resource-label-btn:hover .resource-help-icon,
+.resource-label-btn[aria-expanded="true"] .resource-help-icon {
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
+  color: var(--ink-inverse);
+}
+
+.resource-help-box {
+  padding: 0.5rem 0.68rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-alt);
+  border: 1px solid var(--border-subtle);
+  border-left: 3px solid var(--accent-gold);
+  font-size: 0.78rem;
+  line-height: 1.44;
+  color: var(--ink-secondary);
+}
+
+.resource-help-timing {
+  font-weight: 700;
+  color: var(--accent-gold);
+  margin-bottom: 0.18rem;
+  font-size: 0.73rem;
 }
 
 .pips-row {

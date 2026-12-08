@@ -4,7 +4,7 @@
  * tanto de héroes como de enemigos sin salir nunca de la pantalla de iniciativa.
  */
 import { store } from '../store.js';
-import { CLASS_MAP, CONDITIONS_2024 } from '../rules2024.js';
+import { CLASS_MAP, CONDITIONS_2024, getResourceHelp } from '../rules2024.js';
 import { SPELL_MAP } from '../spells2024.js';
 import {
   calcAttackBonus,
@@ -274,24 +274,36 @@ function renderActiveTurnPanel(cmb, hero, round) {
             ${resources.length > 0 ? `
               <h4 class="${(slotEntries.length > 0 || prepared.length > 0) ? 'mt-1 ' : ''}mb-1">⚡ Recursos de Clase</h4>
               <div style="display:flex;flex-direction:column;gap:0.4rem;">
-                ${resources.map((res, rIdx) => `
-                  <div class="resource-row">
-                    <span class="resource-label">${escapeHtml(res.name)}</span>
-                    ${res.max <= 6 ? `
-                      <div class="pips-row">
-                        ${Array.from({ length: res.max }).map((_, i) => `
-                          <button class="pip gold ${i >= res.current ? 'used' : ''}" data-at-res-idx="${rIdx}" data-at-res-pip="${i}">${i < res.current ? '●' : ''}</button>
-                        `).join('')}
+                ${resources.map((res, rIdx) => {
+                  const help = getResourceHelp(res);
+                  return `
+                    <div class="resource-item">
+                      <div class="resource-row">
+                        <button type="button" class="resource-label-btn" data-toggle-res-help aria-expanded="false" title="${escapeHtml(`${help.timing} — ${help.desc}`)}">
+                          <span>${escapeHtml(res.name)}</span>
+                          <span class="resource-help-icon" aria-hidden="true">?</span>
+                        </button>
+                        ${res.max <= 6 ? `
+                          <div class="pips-row">
+                            ${Array.from({ length: res.max }).map((_, i) => `
+                              <button class="pip gold ${i >= res.current ? 'used' : ''}" data-at-res-idx="${rIdx}" data-at-res-pip="${i}">${i < res.current ? '●' : ''}</button>
+                            `).join('')}
+                          </div>
+                        ` : `
+                          <div class="flex-row" style="gap:0.25rem;">
+                            <button class="btn btn-secondary btn-xs" data-at-res-idx="${rIdx}" data-at-res-delta="-1">-</button>
+                            <strong class="tabular small">${res.current}/${res.max}</strong>
+                            <button class="btn btn-secondary btn-xs" data-at-res-idx="${rIdx}" data-at-res-delta="1">+</button>
+                          </div>
+                        `}
                       </div>
-                    ` : `
-                      <div class="flex-row" style="gap:0.25rem;">
-                        <button class="btn btn-secondary btn-xs" data-at-res-idx="${rIdx}" data-at-res-delta="-1">-</button>
-                        <strong class="tabular small">${res.current}/${res.max}</strong>
-                        <button class="btn btn-secondary btn-xs" data-at-res-idx="${rIdx}" data-at-res-delta="1">+</button>
+                      <div class="resource-help-box" hidden>
+                        <div class="resource-help-timing">${escapeHtml(help.timing)}</div>
+                        <div>${escapeHtml(help.desc)}</div>
                       </div>
-                    `}
-                  </div>
-                `).join('')}
+                    </div>
+                  `;
+                }).join('')}
               </div>
             ` : (slotEntries.length === 0 && cantrips.length === 0 && prepared.length === 0) ? `
               <p class="small muted">Sin conjuros ni recursos adicionales registrados.</p>
@@ -737,6 +749,17 @@ function bindActiveTurnPanelEvents(container, activeCmb, activeHero, ctx) {
         if (!r) return;
         r.current = Math.max(0, Math.min(r.max, r.current + delta));
       });
+    });
+  });
+
+  // Desplegar explicación de qué es y cómo se usa cada recurso
+  panel.querySelectorAll('[data-toggle-res-help]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const box = btn.closest('.resource-item')?.querySelector('.resource-help-box');
+      if (!box) return;
+      const willShow = box.hidden;
+      box.hidden = !willShow;
+      btn.setAttribute('aria-expanded', String(willShow));
     });
   });
 

@@ -11,7 +11,8 @@ import {
   ORIGIN_FEAT_MAP,
   SKILLS,
   SPECIES_MAP,
-  WEAPON_MASTERIES_2024
+  WEAPON_MASTERIES_2024,
+  getResourceHelp
 } from '../rules2024.js';
 import {
   bindSpellbookEvents,
@@ -203,6 +204,17 @@ export function renderPartyView(container, ctx) {
           if (!res) return;
           res.current = idx < res.current ? idx : idx + 1;
         });
+      });
+    });
+
+    // Desplegar explicación de qué es y cómo se usa cada recurso
+    cardEl.querySelectorAll('[data-toggle-res-help]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const box = btn.closest('.resource-item')?.querySelector('.resource-help-box');
+        if (!box) return;
+        const willShow = box.hidden;
+        box.hidden = !willShow;
+        btn.setAttribute('aria-expanded', String(willShow));
       });
     });
 
@@ -424,24 +436,36 @@ function renderHeroCard(c) {
             `;
           }).join('')}
 
-          ${resources.map((res, rIdx) => `
-            <div class="resource-row">
-              <span class="resource-label">${escapeHtml(res.name)}</span>
-              ${res.max <= 6 ? `
-                <div class="pips-row">
-                  ${Array.from({ length: res.max }).map((_, i) => `
-                    <button class="pip gold ${i >= res.current ? 'used' : ''}" data-res-idx="${rIdx}" data-res-pip="${i}" title="${escapeHtml(res.name)}">${i < res.current ? '●' : ''}</button>
-                  `).join('')}
+          ${resources.map((res, rIdx) => {
+            const help = getResourceHelp(res);
+            return `
+              <div class="resource-item">
+                <div class="resource-row">
+                  <button type="button" class="resource-label-btn" data-toggle-res-help aria-expanded="false" title="${escapeHtml(`${help.timing} — ${help.desc}`)}">
+                    <span>${escapeHtml(res.name)}</span>
+                    <span class="resource-help-icon" aria-hidden="true">?</span>
+                  </button>
+                  ${res.max <= 6 ? `
+                    <div class="pips-row">
+                      ${Array.from({ length: res.max }).map((_, i) => `
+                        <button class="pip gold ${i >= res.current ? 'used' : ''}" data-res-idx="${rIdx}" data-res-pip="${i}" title="${escapeHtml(res.name)}">${i < res.current ? '●' : ''}</button>
+                      `).join('')}
+                    </div>
+                  ` : `
+                    <div class="flex-row" style="gap:0.3rem;">
+                      <button class="btn btn-secondary btn-xs" data-res-idx="${rIdx}" data-res-delta="-1">-</button>
+                      <strong class="tabular small">${res.current}/${res.max}</strong>
+                      <button class="btn btn-secondary btn-xs" data-res-idx="${rIdx}" data-res-delta="1">+</button>
+                    </div>
+                  `}
                 </div>
-              ` : `
-                <div class="flex-row" style="gap:0.3rem;">
-                  <button class="btn btn-secondary btn-xs" data-res-idx="${rIdx}" data-res-delta="-1">-</button>
-                  <strong class="tabular small">${res.current}/${res.max}</strong>
-                  <button class="btn btn-secondary btn-xs" data-res-idx="${rIdx}" data-res-delta="1">+</button>
+                <div class="resource-help-box" hidden>
+                  <div class="resource-help-timing">${escapeHtml(help.timing)}</div>
+                  <div>${escapeHtml(help.desc)}</div>
                 </div>
-              `}
-            </div>
-          `).join('')}
+              </div>
+            `;
+          }).join('')}
         </div>
       ` : ''}
 
