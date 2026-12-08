@@ -640,3 +640,103 @@ export const QUICK_RULES_2024 = [
   { title: 'Dificultad (CD) orientativa', desc: 'Muy fácil: 5 · Fácil: 10 · Media: 15 · Difícil: 20 · Muy difícil: 25 · Casi imposible: 30.' },
   { title: 'Apresar y Empujar (2024)', desc: 'Se declaran como Golpe Desarmado: el objetivo hace salvación de FUE o DES contra CD = 8 + FUE + Bono de Competencia (no es tirada enfrentada).' }
 ];
+
+/**
+ * Explicaciones claras en español de todos los recursos de clase y dotes (D&D 2024)
+ * para mostrar en la mesa al pulsar sobre el nombre o el icono "?".
+ */
+export const RESOURCE_HELP_2024 = [
+  {
+    match: 'hechicería innata',
+    timing: 'Acción Adicional · Dura 1 min · Recarga en Descanso Largo',
+    desc: 'Desatas tu magia interior durante 1 minuto: la CD de salvación de tus conjuros de Hechicero sube +1 y tienes Ventaja en todas las tiradas de ataque con tus conjuros de Hechicero.'
+  },
+  {
+    match: 'puntos de suerte',
+    timing: 'Sin acción (al tirar d20) · Recarga en Descanso Largo',
+    desc: 'Dote Afortunado (2024): gasta 1 punto para darte Ventaja en cualquier prueba d20 (ataque, habilidad o salvación), o para imponer Desventaja a un ataque dirigido contra ti.'
+  },
+  {
+    match: 'segundo aliento',
+    timing: 'Acción Adicional · Recarga en Descanso Corto/Largo',
+    desc: 'Recuperas 1d10 + tu nivel de Guerrero en Puntos de Golpe. A partir de nivel 2 también puedes gastarlo en Mente Táctica para sumar +1d10 a una prueba de habilidad que acabes de fallar.'
+  },
+  {
+    match: 'acción súbita',
+    timing: 'En tu turno (sin acción) · Recarga en Descanso Corto/Largo',
+    desc: 'Ganas una Acción extra completa en este turno (Atacar, Correr, Esquivar, Ayudar, Utilizar...). En las reglas 2024 no puede usarse para la acción Magia.'
+  },
+  {
+    match: 'furia',
+    timing: 'Acción Adicional · Dura hasta 10 min · Recarga 1 en Corto / todas en Largo',
+    desc: 'Ganas Resistencia a daño contundente, perforante y cortante, +2 de daño en ataques de FUE y Ventaja en pruebas y salvaciones de FUE. Se mantiene mientras ataques, forces salvaciones o uses tu Acción Adicional.'
+  },
+  {
+    match: 'inspiración bárdica',
+    timing: 'Acción Adicional (60 pies) · Recarga en Descanso Largo (Corto en nv.5+)',
+    desc: 'Das un dado de inspiración (1d6; sube a 1d8 en nv.5) a un aliado. Durante 1 hora, cuando ese aliado falle una tirada de ataque, habilidad o salvación, puede tirar este dado y sumarlo para intentar convertir el fallo en éxito.'
+  },
+  {
+    match: 'astucia mágica',
+    timing: 'Ritual de 1 minuto · Recarga en Descanso Largo',
+    desc: 'Rasgo de Brujo (nv.2): realizas un breve rito de 1 minuto para recuperar hasta la mitad (redondeado arriba) de tus espacios de Magia de Pacto gastados.'
+  },
+  {
+    match: 'canalizar divinidad',
+    timing: 'Acción o Acc. Adicional · Recarga 1 en Corto / todas en Largo',
+    desc: 'Clérigo: usa Chispa Divina (curas o infliges 1d8 + mod. SAB radiante/necrótico a 30p) o Expulsar No Muertos. Paladín: activa los poderes sagrados de tu Juramento.'
+  },
+  {
+    match: 'forma salvaje',
+    timing: 'Acción Adicional (2024) · Recarga 1 en Corto / todas en Largo',
+    desc: 'Te transformas en una bestia conocida conservando tus estadísticas mentales y ganando PG temporales iguales a tu nivel de Druida. También puedes gastarlo para invocar un familiar (Compañero Salvaje).'
+  },
+  {
+    match: 'marca del cazador',
+    timing: 'Acción Adicional (90 pies, Conc. 1 h) · Recarga en Descanso Largo',
+    desc: 'Lanzas Marca del Cazador sin gastar espacio de conjuro: infliges +1d6 de daño de fuerza adicional cada vez que aciertas a tu presa y tienes Ventaja en Percepción/Supervivencia para rastrearla.'
+  },
+  {
+    match: 'recuperación arcana',
+    timing: 'Al terminar un Descanso Corto · 1 vez por Descanso Largo',
+    desc: 'Recuperas espacios de conjuro gastados cuya suma de niveles sea como máximo la mitad de tu nivel de Mago (redondeado hacia arriba; mínimo un espacio de nivel 1).'
+  },
+  {
+    match: 'puntos de concentración',
+    timing: 'Acción Adicional · Recarga en Descanso Corto/Largo',
+    desc: 'Disciplina del Monje (nv.2+): gasta 1 punto para Ráfaga de Golpes (2 golpes desarmados extra), Defensa Paciente (Destrabarse + Esquivar) o Paso del Viento (Destrabarse + Correr + doble salto).'
+  },
+  {
+    match: 'imposición de manos',
+    timing: 'Acción Adicional (2024) · Toque · Recarga en Descanso Largo',
+    desc: 'Tienes una reserva de 5 × nivel de Paladín PG. Como Acción Adicional tocas a una criatura y le curas los PG que quieras de tu reserva (o gastas 5 PG para eliminar el estado Envenenado).'
+  },
+  {
+    match: 'ataque furtivo',
+    timing: '1 vez por turno al golpear · Pasivo (no se gasta)',
+    desc: 'Indica cuántos dados d6 de daño extra sumas cuando golpeas con un arma Sutil o a distancia teniendo Ventaja, o cuando un aliado tuyo está a 5 pies del objetivo.'
+  },
+  {
+    match: 'puntos de hechicería',
+    timing: 'Al lanzar conjuros / Acc. Adicional · Recarga en Descanso Largo',
+    desc: 'Permiten activar tus opciones de Metamagia (conjuros acelerados, sutiles, dobles...) o crear espacios de conjuro adicionales.'
+  }
+];
+
+export function getResourceHelp(res) {
+  if (!res) return null;
+  if (res.description && res.description.trim()) {
+    return {
+      timing: res.recharge === 'short' ? 'Recarga en Descanso Corto o Largo' : 'Recarga en Descanso Largo',
+      desc: res.description.trim()
+    };
+  }
+  const lower = (res.name || '').toLowerCase();
+  const found = RESOURCE_HELP_2024.find(item => lower.includes(item.match));
+  if (found) return { timing: found.timing, desc: found.desc };
+  return {
+    timing: res.recharge === 'short' ? 'Recarga en Descanso Corto o Largo' : 'Recarga en Descanso Largo',
+    desc: 'Recurso especial del personaje. Pulsa los círculos para gastar o recuperar usos (puedes añadirle una descripción personalizada en Abrir Hoja → Combate).'
+  };
+}
+
