@@ -1,0 +1,181 @@
+{
+  "schemaVersion": 1,
+  "consolidatedAt": "2026-12-08T16:50:00.000Z",
+  "updatedAt": "2026-12-08T16:50:00.000Z",
+  "activeCampaignId": "camp-ejemplo-familia",
+  "campaigns": [
+    {
+      "id": "camp-ejemplo-familia",
+      "name": "Aventura en las Colinas del Dragón (Ejemplo)",
+      "subtitle": "Partida familiar de demostración · D&D 5e (2024)",
+      "dmName": "Máster",
+      "setting": "Valle de Piedra Clara",
+      "notes": "Esta es una campaña de ejemplo para que podáis probar la web desde el primer minuto. Podéis editarla, cambiar nombres o crear una partida nueva desde la pestaña Partidas.",
+      "createdAt": "2026-12-08T16:50:00.000Z",
+      "updatedAt": "2026-12-08T16:50:00.000Z",
+      "characters": [
+        {
+          "id": "char-ejemplo-1",
+          "name": "Bram Escudoferreo",
+          "playerName": "Jugador 1",
+          "color": "#a63a2b",
+          "level": 2,
+          "classId": "guerrero",
+          "subclass": "",
+          "backgroundId": "soldado",
+          "speciesId": "enano",
+          "originFeats": ["atacante_salvaje"],
+          "abilities": { "str": 17, "dex": 12, "con": 16, "int": 8, "wis": 13, "cha": 10 },
+          "savingThrows": { "str": true, "con": true },
+          "skills": { "athletics": 1, "intimidation": 1, "perception": 1, "survival": 1 },
+          "ac": 18,
+          "speed": 30,
+          "initiativeBonus": 0,
+          "hp": { "current": 24, "max": 24, "temp": 0 },
+          "hitDice": { "die": 10, "total": 2, "used": 0 },
+          "deathSaves": { "successes": 0, "failures": 0 },
+          "heroicInspiration": false,
+          "spellAbility": null,
+          "spellSlots": {},
+          "resources": [
+            { "id": "res-1", "name": "Segundo Aliento", "max": 2, "current": 2, "recharge": "short" },
+            { "id": "res-2", "name": "Acción Súbita", "max": 1, "current": 1, "recharge": "short" }
+          ],
+          "conditions": [],
+          "attacks": [
+            { "name": "Martillo de guerra", "ability": "str", "proficient": true, "damage": "1d8 contundente", "mastery": "Empujar (Push)" },
+            { "name": "Jabalina", "ability": "str", "proficient": true, "damage": "1d6 perforante", "mastery": "Ralentizar (Slow)" }
+          ],
+          "spellsText": "",
+          "featuresText": "• Estilo de Combate: Defensa (+1 CA con armadura)\n• Segundo Aliento (1d10 + 2 PG, Acción Adicional)\n• Acción Súbita (1/descanso corto)\n• Maestría de Armas (3 armas)",
+          "equipment": "Cota de malla, escudo, martillo de guerra, 4 jabalinas, mochila de explorador, 2 pociones de curación, antorchas y cuerda.",
+          "coins": { "cp": 0, "sp": 12, "ep": 0, "gp": 28, "pp": 0 },
+          "notes": "Enano protector del grupo. Siempre comprueba si hay trampas golpeando el suelo con su martillo."
+        },
+        {
+          "id": "char-ejemplo-2",
+          "name": "Lyra Brisaluna",
+          "playerName": "Jugador 2",
+          "color": "#2e548a",
+          "level": 2,
+          "classId": "mago",
+          "subclass": "",
+          "backgroundId": "sabio",
+          "speciesId": "elfo",
+          "originFeats": ["iniciado_mago"],
+          "abilities": { "str": 8, "dex": 14, "con": 14, "int": 17, "wis": 12, "cha": 10 },
+          "savingThrows": { "int": true, "wis": true },
+          "skills": { "arcana": 1, "history": 1, "investigation": 1, "perception": 1, "insight": 1 },
+          "ac": 12,
+          "speed": 30,
+          "initiativeBonus": 0,
+          "hp": { "current": 14, "max": 14, "temp": 0 },
+          "hitDice": { "die": 6, "total": 2, "used": 0 },
+          "deathSaves": { "successes": 0, "failures": 0 },
+          "heroicInspiration": true,
+          "spellAbility": "int",
+          "spellSlots": {
+            "1": { "max": 3, "used": 0 }
+          },
+          "resources": [
+            { "id": "res-3", "name": "Recuperación Arcana", "max": 1, "current": 1, "recharge": "long" }
+          ],
+          "conditions": [],
+          "attacks": [
+            { "name": "Descarga de Fuego (Truco)", "ability": "int", "proficient": true, "damage": "1d10 fuego", "mastery": "" },
+            { "name": "Rayo de Escarcha (Truco)", "ability": "int", "proficient": true, "damage": "1d8 frío", "mastery": "" }
+          ],
+          "spellsText": "Trucos: Descarga de Fuego, Rayo de Escarcha, Luz, Mano de Mago\nNivel 1: Armadura de Mago, Escudo, Proyectil Mágico, Detectar Magia (Ritual), Dormir",
+          "featuresText": "• Libro de Conjuros y Adepto Ritual\n• Recuperación Arcana (1/día en Descanso Corto)\n• Erudito (Pericia en Conocimiento Arcano)\n• Trance Élfico (Descanso Largo en 4 h)",
+          "equipment": "Bastón arcano, libro de conjuros encuadernado en azul, túnica de viaje, 1 poción de curación, tintero y pergaminos.",
+          "coins": { "cp": 0, "sp": 5, "ep": 0, "gp": 22, "pp": 0 },
+          "notes": "Colecciona mapas antiguos y busca pistas sobre la Torre de las Estrellas."
+        },
+        {
+          "id": "char-ejemplo-3",
+          "name": "Pip Piesligeros",
+          "playerName": "Jugador 3",
+          "color": "#2f6e49",
+          "level": 2,
+          "classId": "picaro",
+          "subclass": "",
+          "backgroundId": "vagabundo",
+          "speciesId": "mediano",
+          "originFeats": ["afortunado"],
+          "abilities": { "str": 8, "dex": 17, "con": 14, "int": 12, "wis": 13, "cha": 12 },
+          "savingThrows": { "dex": true, "int": true },
+          "skills": { "acrobatics": 1, "insight": 1, "perception": 2, "sleight_of_hand": 1, "stealth": 2, "investigation": 1 },
+          "ac": 14,
+          "speed": 30,
+          "initiativeBonus": 0,
+          "hp": { "current": 17, "max": 17, "temp": 0 },
+          "hitDice": { "die": 8, "total": 2, "used": 0 },
+          "deathSaves": { "successes": 0, "failures": 0 },
+          "heroicInspiration": false,
+          "spellAbility": null,
+          "spellSlots": {},
+          "resources": [
+            { "id": "res-4", "name": "Puntos de Suerte (Afortunado)", "max": 2, "current": 2, "recharge": "long" }
+          ],
+          "conditions": [],
+          "attacks": [
+            { "name": "Espada corta", "ability": "dex", "proficient": true, "damage": "1d6 perforante", "mastery": "Hostigar (Vex)" },
+            { "name": "Daga", "ability": "dex", "proficient": true, "damage": "1d4 perforante", "mastery": "Muesca (Nick)" },
+            { "name": "Arco corto", "ability": "dex", "proficient": true, "damage": "1d6 perforante", "mastery": "Hostigar (Vex)" }
+          ],
+          "spellsText": "",
+          "featuresText": "• Ataque Furtivo (+1d6)\n• Pericia (Percepción y Sigilo)\n• Acción Astuta (Correr, Destrabarse o Esconderse como Acción Adicional)\n• Maestría de Armas (Hostigar y Muesca)",
+          "equipment": "Armadura de cuero, espada corta, 2 dagas, arco corto + 20 flechas, herramientas de ladrón, linterna sorda y raciones extra de queso.",
+          "coins": { "cp": 8, "sp": 15, "ep": 0, "gp": 19, "pp": 0 },
+          "notes": "Siempre encuentra puertas secretas y guarda galletas para sobornar a cualquier perro guardián."
+        }
+      ],
+      "sessions": [
+        {
+          "id": "ses-ejemplo-1",
+          "number": 1,
+          "date": "2026-12-08",
+          "title": "El Encargo de la Posada del Roble",
+          "summary": "El grupo se reunió en Villa Piedra Clara donde la posadera Marta les pidió investigar los extraños destellos verdes que salen por la noche de las antiguas ruinas en las Colinas del Dragón. En el camino evitaron una emboscada de trasgos gracias a la vista aguda de Pip.",
+          "loot": "18 PO, 1 mapa arrugado de las ruinas y una llave de bronce.",
+          "nextHook": "Los aventureros llegan a la entrada cubierta de musgo de las Ruinas del Dragón al caer la tarde."
+        }
+      ],
+      "quests": [
+        {
+          "id": "quest-1",
+          "title": "Descubrir el origen de los destellos verdes en las Colinas del Dragón",
+          "notes": "Encargo de la posadera Marta (recompensa: 60 PO y estancia gratis).",
+          "status": "active"
+        },
+        {
+          "id": "quest-2",
+          "title": "Averiguar qué puerta abre la llave de bronce encontrada en el campamento trasgo",
+          "notes": "",
+          "status": "active"
+        }
+      ],
+      "npcs": [
+        {
+          "id": "npc-1",
+          "name": "Marta, la Posadera",
+          "attitude": "ally",
+          "location": "Posada del Roble (Villa Piedra Clara)",
+          "notes": "Conoce todos los rumores del valle. Nos dio provisiones para el viaje."
+        },
+        {
+          "id": "npc-2",
+          "name": "Ruinas de las Colinas del Dragón",
+          "attitude": "place",
+          "location": "A medio día al norte del pueblo",
+          "notes": "Antigua atalaya con una cámara subterránea sellada."
+        }
+      ],
+      "combat": {
+        "round": 1,
+        "activeIndex": 0,
+        "combatants": []
+      }
+    }
+  ]
+}
