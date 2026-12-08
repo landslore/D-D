@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "consolidatedAt": "2026-12-08T17:25:00.000Z",
-  "updatedAt": "2026-12-08T17:25:00.000Z",
+  "consolidatedAt": "2026-12-08T17:42:00.000Z",
+  "updatedAt": "2026-12-08T17:42:00.000Z",
   "activeCampaignId": "camp-dragon-heist",
   "campaigns": [
     {
@@ -160,6 +160,11 @@
           "spellSlots": {
             "1": { "max": 2, "used": 0 }
           },
+          "cantrips": ["descarga-fuego", "rayo-escarcha", "luz", "mano-mago"],
+          "preparedSpells": ["armadura-mago", "escudo", "proyectil-magico", "detectar-magia"],
+          "customSpells": [],
+          "concentratingSpell": null,
+          "castLog": [],
           "resources": [
             { "id": "res-3", "name": "Recuperación Arcana", "max": 1, "current": 1, "recharge": "long" }
           ],

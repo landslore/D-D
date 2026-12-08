@@ -14,6 +14,11 @@ import {
   WEAPON_MASTERIES_2024
 } from '../rules2024.js';
 import {
+  bindSpellbookEvents,
+  renderSpellbookTab,
+  resetSpellbookViewState
+} from './spellbook.js';
+import {
   abilityMod,
   buildSpellSlotsForClass,
   calcAttackBonus,
@@ -113,6 +118,11 @@ export function renderPartyView(container, ctx) {
       el.addEventListener('click', () => openCharacterSheetModal(heroId, ctx));
     });
 
+    // Abrir directamente el Grimorio (Magia y Conjuros)
+    cardEl.querySelectorAll('[data-open-spells]').forEach(el => {
+      el.addEventListener('click', () => openCharacterSheetModal(heroId, ctx, 'magic'));
+    });
+
     // Botones rápidos de daño / curación
     cardEl.querySelectorAll('[data-hp-delta]').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -196,7 +206,10 @@ export function renderPartyView(container, ctx) {
         const condId = btn.dataset.removeCond;
         store.mutateActiveCampaign(c => {
           const h = c.characters.find(x => x.id === heroId);
-          if (h) h.conditions = (h.conditions || []).filter(id => id !== condId);
+          if (h) {
+            h.conditions = (h.conditions || []).filter(id => id !== condId);
+            if (condId === 'concentrando') h.concentratingSpell = null;
+          }
         });
       });
     });
@@ -282,6 +295,11 @@ function applyLongRest(char) {
   Object.values(char.spellSlots || {}).forEach(slot => {
     slot.used = 0;
   });
+  char.castLog = [];
+  char.concentratingSpell = null;
+  if (Array.isArray(char.conditions)) {
+    char.conditions = char.conditions.filter(x => x !== 'concentrando');
+  }
   (char.resources || []).forEach(r => {
     r.current = r.max;
   });
@@ -424,9 +442,12 @@ function renderHeroCard(c) {
       <div class="conditions-row">
         ${conds.map(cid => {
           const found = CONDITIONS_2024.find(x => x.id === cid);
+          const label = cid === 'concentrando' && c.concentratingSpell
+            ? `Concentración: ${c.concentratingSpell}`
+            : (found?.name || cid);
           return `
             <span class="condition-pill" title="${escapeHtml(found?.desc || '')}">
-              ${escapeHtml(found?.name || cid)}
+              ${escapeHtml(label)}
               <button data-remove-cond="${cid}" aria-label="Quitar condición">×</button>
             </span>
           `;
@@ -438,11 +459,16 @@ function renderHeroCard(c) {
       </div>
 
       <div class="hero-card-footer">
-        <div class="flex-row" style="gap:0.35rem;">
+        <div class="flex-row" style="gap:0.25rem;">
           <button class="btn btn-ghost btn-xs" data-char-short title="Recupera recursos de descanso corto">D. Corto</button>
           <button class="btn btn-ghost btn-xs" data-char-long title="Recupera PG, conjuros y Dados de Golpe">D. Largo</button>
         </div>
-        <button class="btn btn-secondary btn-sm" data-open-sheet>Abrir Hoja</button>
+        <div class="flex-row" style="gap:0.35rem;">
+          ${(cls?.casterType !== 'none' || (c.preparedSpells?.length || 0) > 0 || (c.cantrips?.length || 0) > 0) ? `
+            <button class="btn btn-secondary btn-xs" data-open-spells title="Elegir y lanzar conjuros del día">✨ Grimorio${(c.preparedSpells?.length || 0) > 0 ? ` (${c.preparedSpells.length})` : ''}</button>
+          ` : ''}
+          <button class="btn btn-secondary btn-xs" data-open-sheet>Abrir Hoja</button>
+        </div>
       </div>
     </article>
   `;
@@ -452,7 +478,12 @@ function renderHeroCard(c) {
    Hoja Completa de Personaje (Modal interactivo y editable)
    ========================================================================== */
 
-export function openCharacterSheetModal(heroId, ctx) {
+export function openCharacterSheetModal(heroId, ctx, initialTab = null) {
+  if (initialTab) activeSheetTab = initialTab;
+  const initCamp = store.getActiveCampaign();
+  const initChar = initCamp?.characters.find(x => x.id === heroId);
+  if (initChar) resetSpellbookViewState(initChar.classId);
+
   const renderSheet = () => {
     const camp = store.getActiveCampaign();
     const char = camp?.characters.find(x => x.id === heroId);
@@ -486,16 +517,18 @@ export function openCharacterSheetModal(heroId, ctx) {
         </div>
 
         <div class="sheet-tabs">
-          <button class="sheet-tab ${activeSheetTab === 'stats' ? 'active' : ''}" data-sheet-tab="stats">Características y Habilidades</button>
-          <button class="sheet-tab ${activeSheetTab === 'combat' ? 'active' : ''}" data-sheet-tab="combat">Combate y Ataques</button>
-          <button class="sheet-tab ${activeSheetTab === 'magic' ? 'active' : ''}" data-sheet-tab="magic">Magia, Dotes y Rasgos</button>
-          <button class="sheet-tab ${activeSheetTab === 'gear' ? 'active' : ''}" data-sheet-tab="gear">Equipo, Oro y Notas</button>
+          <button class="sheet-tab ${activeSheetTab === 'stats' ? 'active' : ''}" data-sheet-tab="stats">Características</button>
+          <button class="sheet-tab ${activeSheetTab === 'combat' ? 'active' : ''}" data-sheet-tab="combat">Combate</button>
+          <button class="sheet-tab ${activeSheetTab === 'magic' ? 'active' : ''}" data-sheet-tab="magic">✨ Magia y Conjuros</button>
+          <button class="sheet-tab ${activeSheetTab === 'features' ? 'active' : ''}" data-sheet-tab="features">Dotes y Rasgos</button>
+          <button class="sheet-tab ${activeSheetTab === 'gear' ? 'active' : ''}" data-sheet-tab="gear">Equipo y Notas</button>
         </div>
 
         <div id="sheet-tab-content">
           ${activeSheetTab === 'stats' ? renderSheetStatsTab(char) : ''}
           ${activeSheetTab === 'combat' ? renderSheetCombatTab(char, cls) : ''}
-          ${activeSheetTab === 'magic' ? renderSheetMagicTab(char, cls, sp, spellStats) : ''}
+          ${activeSheetTab === 'magic' ? renderSpellbookTab(char, cls, spellStats) : ''}
+          ${activeSheetTab === 'features' ? renderSheetFeaturesTab(char, sp) : ''}
           ${activeSheetTab === 'gear' ? renderSheetGearTab(char) : ''}
         </div>
       `,
@@ -779,38 +812,11 @@ function renderSheetCombatTab(char, cls) {
   `;
 }
 
-function renderSheetMagicTab(char, cls, sp, spellStats) {
+function renderSheetFeaturesTab(char, sp) {
   const originFeatObjs = (char.originFeats || []).map(fid => ORIGIN_FEAT_MAP[fid]).filter(Boolean);
-  const slotEntries = Object.entries(char.spellSlots || {});
 
   return `
     <div class="sheet-two-col">
-      <div>
-        <div class="card-subtle mb-2">
-          <div class="flex-between mb-1">
-            <h3>Conjuros y Espacios</h3>
-            ${spellStats ? `<span class="tag tag-ally">CD ${spellStats.dc} · Ataque ${formatMod(spellStats.attackBonus)}</span>` : '<span class="small muted">Clase marcial</span>'}
-          </div>
-          ${slotEntries.length > 0 ? `
-            <div style="display:flex;flex-direction:column;gap:0.45rem;" class="mb-2">
-              ${slotEntries.map(([lv, slot]) => `
-                <div class="flex-between small">
-                  <span>${slot.isPact ? `Magia de Pacto (Nv. ${lv})` : `Nivel ${lv}`}</span>
-                  <div class="flex-row" style="gap:0.35rem;">
-                    <span>Máx:</span>
-                    <input type="number" min="0" max="9" class="input input-sm input-number-center" style="width:54px;" data-slot-max="${lv}" value="${slot.max}">
-                  </div>
-                </div>
-              `).join('')}
-            </div>
-          ` : ''}
-          <div class="field">
-            <label>Trucos y Conjuros Preparados</label>
-            <textarea class="textarea" rows="6" data-field="spellsText" placeholder="Ej.\nTrucos: Descarga de Fuego, Luz, Mano de Mago\nNv. 1: Escudo, Proyectil Mágico, Curar Heridas">${escapeHtml(char.spellsText || '')}</textarea>
-          </div>
-        </div>
-      </div>
-
       <div>
         <div class="card-subtle mb-2">
           <h3 class="mb-1">Dotes de Origen (2024)</h3>
@@ -819,18 +825,18 @@ function renderSheetMagicTab(char, cls, sp, spellStats) {
           `).join('')}
         </div>
 
-        <div class="card-subtle mb-2">
+        <div class="card-subtle">
           <h3 class="mb-1">Rasgos de Especie (${escapeHtml(sp?.name || '')})</h3>
           <ul style="margin:0;padding-left:1.1rem;" class="small">
             ${(sp?.traits || []).map(t => `<li style="margin-bottom:0.25rem;">${escapeHtml(t)}</li>`).join('')}
           </ul>
         </div>
+      </div>
 
-        <div class="card-subtle">
-          <div class="field">
-            <label>Rasgos de Clase, Subclase y Dotes</label>
-            <textarea class="textarea" rows="6" data-field="featuresText">${escapeHtml(char.featuresText || '')}</textarea>
-          </div>
+      <div class="card-subtle">
+        <div class="field">
+          <label>Rasgos de Clase, Subclase y Dotes</label>
+          <textarea class="textarea" rows="10" data-field="featuresText">${escapeHtml(char.featuresText || '')}</textarea>
         </div>
       </div>
     </div>
@@ -1071,4 +1077,7 @@ function bindSheetTabEvents(modalEl, heroId, rerender, ctx) {
       });
     });
   });
+
+  // Grimorio y conjuros interactivos
+  bindSpellbookEvents(modalEl, heroId, updateHero, rerender, ctx);
 }

@@ -1770,6 +1770,90 @@ button {
 }
 
 /* ==========================================================================
+   Grimorio y Conjuros (D&D 2024)
+   ========================================================================== */
+
+.spell-conc-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding: 0.55rem 0.78rem;
+  border-radius: var(--radius-sm);
+  background: var(--accent-gold-soft);
+  border: 1px solid hsla(37, 74%, 42%, 0.35);
+  font-size: 0.85rem;
+  flex-wrap: wrap;
+}
+
+.spell-slots-bar {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.spell-slot-group {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.spell-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 0.75rem;
+}
+
+.spell-card {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 0.8rem 0.9rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  box-shadow: var(--shadow-xs);
+}
+
+.spell-card.was-cast {
+  border-color: hsla(214, 46%, 38%, 0.36);
+}
+
+.spell-summary {
+  color: var(--ink-secondary);
+  line-height: 1.45;
+  flex: 1;
+}
+
+.spell-catalog-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  max-height: 380px;
+  overflow-y: auto;
+  padding-right: 0.2rem;
+}
+
+.spell-catalog-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 0.8rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+}
+
+.spell-catalog-row.is-picked {
+  border-color: hsla(146, 46%, 32%, 0.4);
+  background: var(--accent-hp-soft);
+}
+
+/* ==========================================================================
    Responsive
    ========================================================================== */
 

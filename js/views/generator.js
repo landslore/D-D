@@ -19,6 +19,7 @@ import {
   SPECIES_MAP,
   STANDARD_ARRAY
 } from '../rules2024.js';
+import { STARTER_SPELLS_BY_CLASS } from '../spells2024.js';
 import {
   abilityMod,
   buildSpellSlotsForClass,
@@ -662,6 +663,27 @@ function finalizeCharacter(ctx) {
     });
   }
 
+  const starter = STARTER_SPELLS_BY_CLASS[draft.classId] || { cantrips: [], prepared: [] };
+  const cantrips = [...starter.cantrips];
+  const preparedSpells = [...starter.prepared];
+
+  // Dote Iniciado en la Magia (2024) añade trucos y 1 conjuro de nivel 1
+  if (originFeats.includes('iniciado_mago')) {
+    if (!cantrips.includes('luz')) cantrips.push('luz');
+    if (!cantrips.includes('mano-mago')) cantrips.push('mano-mago');
+    if (!preparedSpells.includes('escudo')) preparedSpells.push('escudo');
+  }
+  if (originFeats.includes('iniciado_clerigo')) {
+    if (!cantrips.includes('guia')) cantrips.push('guia');
+    if (!cantrips.includes('llama-sagrada')) cantrips.push('llama-sagrada');
+    if (!preparedSpells.includes('bendicion')) preparedSpells.push('bendicion');
+  }
+  if (originFeats.includes('iniciado_druida')) {
+    if (!cantrips.includes('guia')) cantrips.push('guia');
+    if (!cantrips.includes('producir-llama')) cantrips.push('producir-llama');
+    if (!preparedSpells.includes('buenas-bayas')) preparedSpells.push('buenas-bayas');
+  }
+
   const newChar = {
     id: uid('char'),
     name,
@@ -683,12 +705,17 @@ function finalizeCharacter(ctx) {
     hitDice: { die: cls?.hitDie || 8, total: draft.level, used: 0 },
     deathSaves: { successes: 0, failures: 0 },
     heroicInspiration: draft.speciesId === 'humano',
-    spellAbility: cls?.spellAbility || null,
+    spellAbility: cls?.spellAbility || (originFeats.includes('iniciado_mago') ? 'int' : (originFeats.includes('iniciado_clerigo') || originFeats.includes('iniciado_druida')) ? 'wis' : null),
     spellSlots: buildSpellSlotsForClass(draft.classId, draft.level),
+    cantrips,
+    preparedSpells,
+    customSpells: [],
+    concentratingSpell: null,
+    castLog: [],
     resources,
     conditions: [],
     attacks: structuredClone(cls?.defaultAttacks || []),
-    spellsText: cls?.casterType !== 'none' ? 'Anota aquí tus trucos y conjuros preparados.' : '',
+    spellsText: '',
     featuresText: (cls?.level1Features || []).map(f => `• ${f}`).join('\n'),
     equipment: `${cls?.startingGear || ''}${bg?.tool ? `\n• Herramienta de trasfondo: ${bg.tool}` : ''}`,
     coins: { cp: 0, sp: 0, ep: 0, gp: 15, pp: 0 },
