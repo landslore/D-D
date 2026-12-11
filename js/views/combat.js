@@ -1,10 +1,10 @@
 /**
  * Vista: Tablero Completo de Combate D&D 5e (2024)
- * - Fase 1: Pedir Iniciativas (guía al DM antes de empezar Ronda 1)
- * - Fase 2: Combate Activo con Rondas exactas (salta enemigos derrotados, cuenta 6s/ronda)
- * - Tablero Táctico (cuadrícula 5p/casilla, movimiento, muros y cálculo automático de cobertura)
- * - Duración de Hechizos y Efectos Activos + Alertas automáticas de Prueba de Concentración
- * - Panel de Turno Activo (ataques, conjuros, espacios, recursos y tácticas sin salir de Combate)
+ * - Cockpit de 2 columnas (Tablero Táctico a la izquierda + Acción/Narrador a la derecha, sin scroll)
+ * - Fase 1: Pedir Iniciativas · Fase 2: Rondas y turnos exactos
+ * - Flujo guiado en cada turno (héroe o enemigo):
+ *   1) Mueve en el mapa · 2) Pulsa objetivo y acción · 3) Te indica qué dado tirar
+ *   4) Introduces el número del dado físico · 5) Aplica el resultado y genera narración novelesca
  */
 import { store } from '../store.js';
 import { CLASS_MAP, CONDITIONS_2024, getResourceHelp } from '../rules2024.js';
@@ -15,6 +15,7 @@ import {
   calcAttackBonus,
   calcConcentrationDC,
   calcInitiative,
+  calcSpellStats,
   dropHeroConcentration,
   escapeHtml,
   formatDurationRounds,
@@ -28,12 +29,47 @@ import { openCharacterSheetModal } from './party.js';
 import {
   autoPlaceCombatantsOnGrid,
   bindCombatGridEvents,
+  calcCoverBetween,
+  getSelectedGridTargetId,
   renderCombatGridSection,
   resetGridMeasurement,
+  setSelectedGridTargetId,
   setSelectedGridToken
 } from './combatGrid.js';
+import {
+  analyzeSpellAction,
+  classifyWeaponKind,
+  generateNarrative,
+  isRangedAction,
+  parseEnemyAttacks
+} from './combatNarrator.js';
 
 const CONCENTRATION_BREAKING_CONDS = ['incapacitado', 'aturdido', 'inconsciente', 'paralizado', 'petrificado'];
+
+/**
+ * Estado efímero del Asistente de Resolución y Narrador del turno actual.
+ * pendingAction: {
+ *   step: 'roll_d20' | 'roll_save' | 'roll_damage' | 'roll_heal',
+ *   mode: 'attack' | 'save' | 'autohit' | 'heal',
+ *   attackerId, attackerName, targetId, targetName,
+ *   actionName, weaponKind, rangeType, mastery,
+ *   bonus, damageExpr, healExpr, saveAbility, saveDc, halfOnSave,
+ *   effectiveAc, baseAc, coverLevel, distFeet,
+ *   isCrit, d20Roll, totalRoll, savePassed,
+ *   spellMeta: { id, slotLevel, spellObj } | null,
+ *   econ: 'action' | 'bonus' | 'reaction'
+ * }
+ * lastNarration: {
+ *   outcome, title, badge, text, params
+ * }
+ */
+let pendingAction = null;
+let lastNarration = null;
+
+function clearTurnAssistant() {
+  pendingAction = null;
+  lastNarration = null;
+}
 
 function getHeroForCombatant(camp, cmb) {
   if (!cmb?.characterId) return null;
@@ -60,7 +96,6 @@ function pushCombatLog(camp, text) {
 }
 
 function isSkippedCombatant(cmb) {
-  // Saltamos enemigos derrotados a 0 PG, pero SÍ nos detenemos en héroes a 0 PG (Salvaciones de Muerte)
   return cmb.type === 'foe' && (Number(cmb.hp) || 0) <= 0;
 }
 
@@ -69,6 +104,12 @@ function formatCombatElapsed(round) {
   const m = Math.floor(sec / 60);
   const s = sec % 60;
   return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+function coverAcBonus(level) {
+  if (level === 'half') return 2;
+  if (level === 'three_quarters') return 5;
+  return 0;
 }
 
 export function renderCombatView(container, ctx) {
@@ -85,15 +126,19 @@ export function renderCombatView(container, ctx) {
 
   const activeCmb = phase === 'active' ? (list[combat.activeIndex] || null) : null;
   const activeHero = activeCmb ? getHeroForCombatant(camp, activeCmb) : null;
+  if (pendingAction && activeCmb && pendingAction.attackerId !== activeCmb.id) {
+    pendingAction = null;
+  }
+
   const log = Array.isArray(combat.log) ? combat.log : [];
   const effects = Array.isArray(camp.activeEffects) ? camp.activeEffects : [];
   const pendingConc = combat.pendingConcentration || null;
 
   container.innerHTML = `
-    <div class="section-header">
+    <div class="section-header" style="margin-bottom:0.85rem;">
       <div>
         <h1>Combate y Tablero Táctico</h1>
-        <p class="section-subtitle">Pide iniciativas, controla rondas y turnos, mueve fichas en la cuadrícula con cobertura automática y controla duraciones de conjuros.</p>
+        <p class="section-subtitle">Mueve en el mapa, elige objetivo y acción al lado, anota tu dado físico y lee el resultado novelesco en la mesa.</p>
       </div>
       <div class="section-actions">
         <button class="btn btn-secondary btn-sm" id="btn-load-party">+ Cargar Grupo</button>
@@ -102,10 +147,7 @@ export function renderCombatView(container, ctx) {
       </div>
     </div>
 
-    <!-- Alerta prioritaria de Prueba de Concentración -->
     ${pendingConc ? renderConcentrationAlertBanner(pendingConc, camp) : ''}
-
-    <!-- Barra de Hechizos y Efectos con Duración Activos -->
     ${renderActiveEffectsBar(effects)}
 
     ${list.length === 0 ? `
@@ -118,9 +160,9 @@ export function renderCombatView(container, ctx) {
         </div>
       </div>
     ` : phase === 'setup' ? renderInitiativeSetupPhase(list, camp) : `
-      <!-- Barra de Rondas y Turnos -->
-      <div class="combat-toolbar">
-        <div class="flex-row" style="gap:0.75rem;flex-wrap:wrap;">
+      <!-- Barra compacta de Rondas y Turnos -->
+      <div class="combat-toolbar" style="margin-bottom:0.85rem;padding:0.7rem 1rem;">
+        <div class="flex-row" style="gap:0.65rem;flex-wrap:wrap;">
           <div class="round-badge">
             <span class="tag tag-gold">Ronda ${combat.round}</span>
             <span class="tag">Turno ${combat.activeIndex + 1} de ${list.length}</span>
@@ -135,11 +177,15 @@ export function renderCombatView(container, ctx) {
         </div>
       </div>
 
-      <!-- Tablero Táctico (Cuadrícula 5 pies + Cobertura automática) -->
-      ${renderCombatGridSection(camp, activeCmb)}
-
-      <!-- Panel interactivo del Turno Activo -->
-      ${activeCmb ? renderActiveTurnPanel(activeCmb, activeHero, combat.round) : ''}
+      <!-- COCKPIT DE 2 COLUMNAS: Tablero a la izquierda + Acciones y Narrador a la derecha -->
+      <div class="combat-cockpit mb-2">
+        <div>
+          ${renderCombatGridSection(camp, activeCmb)}
+        </div>
+        <div>
+          ${activeCmb ? renderActiveTurnPanel(camp, activeCmb, activeHero, combat.round) : ''}
+        </div>
+      </div>
 
       <!-- Lista completa de orden de iniciativa -->
       <div class="combat-list mb-2">
@@ -147,7 +193,7 @@ export function renderCombatView(container, ctx) {
       </div>
     `}
 
-    <!-- Formulario rápido para añadir enemigos o aliados en cualquier momento -->
+    <!-- Añadir enemigo o aliado rápido -->
     <div class="card mb-2">
       <form id="add-combatant-form" style="display:grid;grid-template-columns:1.5fr 72px 78px 74px 74px 106px 1.4fr auto;gap:0.55rem;align-items:end;">
         <div class="field">
@@ -211,13 +257,13 @@ export function renderCombatView(container, ctx) {
     bindInitiativeSetupEvents(container, ctx);
   } else if (phase === 'active' && list.length > 0) {
     bindCombatGridEvents(container, camp, activeCmb, ctx, pushCombatLog);
-    if (activeCmb) bindActiveTurnPanelEvents(container, activeCmb, activeHero, ctx);
+    if (activeCmb) bindActiveTurnPanelEvents(container, camp, activeCmb, activeHero, ctx);
     bindCombatantRowEvents(container, ctx);
   }
 }
 
 /* ==========================================================================
-   Fase 1: Pedir Iniciativas (Paso guiado antes de Ronda 1)
+   Fase 1: Pedir Iniciativas
    ========================================================================== */
 
 function renderInitiativeSetupPhase(list, camp) {
@@ -230,7 +276,7 @@ function renderInitiativeSetupPhase(list, camp) {
           <p class="small muted">Que cada jugador tire <strong>1d20 + su bono de iniciativa</strong> en la mesa y anota aquí los totales. Después pulsa el botón verde para ordenar automáticamente y empezar la Ronda 1.</p>
         </div>
         <div class="flex-row">
-          <button class="btn btn-secondary btn-sm" id="btn-roll-foe-init" title="Tira 1d20 automático solo para los enemigos">🎲 Tirar iniciativa enemigos</button>
+          <button class="btn btn-secondary btn-sm" id="btn-roll-foe-init">🎲 Tirar iniciativa enemigos</button>
           <button class="btn btn-success" id="btn-start-combat-sorted">▶ Ordenar y Empezar Ronda 1</button>
         </div>
       </div>
@@ -298,12 +344,12 @@ function bindInitiativeSetupEvents(container, ctx) {
   });
 
   container.querySelector('#btn-start-combat-sorted')?.addEventListener('click', () => {
-    // Recoger cualquier valor tecleado que aún no disparara change
     const typed = {};
     container.querySelectorAll('[data-setup-init]').forEach(inp => {
       typed[inp.dataset.setupInit] = inp.value === '' ? 0 : (parseInt(inp.value, 10) || 0);
     });
 
+    clearTurnAssistant();
     store.mutateActiveCampaign(c => {
       c.combat.combatants.forEach(cmb => {
         if (typed[cmb.id] !== undefined) cmb.initiative = typed[cmb.id];
@@ -329,7 +375,953 @@ function bindInitiativeSetupEvents(container, ctx) {
 }
 
 /* ==========================================================================
-   Banner de Prueba de Concentración + Barra de Efectos / Duraciones Activas
+   Panel Derecho del Cockpit: Turno Activo + Asistente de Dados y Narrador
+   ========================================================================== */
+
+function renderActiveTurnPanel(camp, cmb, hero, round) {
+  const ts = ensureTurnState(cmb);
+  const speed = hero ? getSpeed(hero) : 30;
+  const moved = Number(cmb.movedFeetThisTurn) || 0;
+  const remMove = Math.max(0, speed - moved);
+  const cls = hero ? CLASS_MAP[hero.classId] : null;
+  const list = camp.combat.combatants || [];
+
+  // Objetivo sincronizado con el mapa (o elegible desde el desplegable)
+  const mapTargetId = getSelectedGridTargetId();
+  const possibleTargets = list.filter(x => x.id !== cmb.id);
+  const targetCmb = possibleTargets.find(x => x.id === mapTargetId) || null;
+  const coverInfo = targetCmb ? calcCoverBetween(camp.combat, cmb, targetCmb) : null;
+  const effAc = targetCmb ? (Number(targetCmb.ac) || 10) + coverAcBonus(coverInfo?.level) : null;
+
+  // Si hay una tirada abierta esperando dado y el usuario mueve o pulsa otro objetivo en el mapa, sincronizarlo al instante
+  if (pendingAction && pendingAction.attackerId === cmb.id && targetCmb) {
+    if (pendingAction.step === 'roll_d20' || pendingAction.step === 'roll_save' || pendingAction.step === 'roll_heal' || pendingAction.mode === 'autohit') {
+      pendingAction.targetId = targetCmb.id;
+      pendingAction.targetName = targetCmb.name;
+      pendingAction.baseAc = Number(targetCmb.ac) || 10;
+      pendingAction.coverLevel = coverInfo?.level || 'none';
+      pendingAction.distFeet = coverInfo?.distFeet ?? 5;
+      pendingAction.effectiveAc = effAc ?? pendingAction.baseAc;
+    }
+  }
+
+  const attacks = hero ? (hero.attacks || []) : parseEnemyAttacks(cmb.note || '');
+  const resources = hero ? (hero.resources || []) : [];
+  const slotEntries = hero ? Object.entries(hero.spellSlots || {}).filter(([, s]) => s && s.max > 0) : [];
+  const spellMap = hero ? getAllSpellsMap(hero) : {};
+  const cantrips = hero ? (hero.cantrips || []).map(id => spellMap[id]).filter(Boolean) : [];
+  const prepared = hero ? (hero.preparedSpells || []).map(id => spellMap[id]).filter(Boolean).sort((a, b) => a.level - b.level) : [];
+
+  return `
+    <section class="active-turn-panel card" data-active-cmb="${cmb.id}">
+      <div class="flex-between mb-1" style="flex-wrap:wrap;gap:0.45rem;">
+        <div class="flex-row" style="gap:0.4rem;">
+          <h2 style="font-size:1.18rem;">▶ ${escapeHtml(cmb.name)}</h2>
+          <span class="tag">CA ${cmb.ac}</span>
+          <span class="tag ${cmb.hp <= 0 ? 'tag-foe' : 'tag-hero'}">${cmb.hp}/${cmb.maxHp} PG</span>
+          ${hero && cmb.hp <= 0 ? `<span class="tag tag-foe">💀 Salv. Muerte</span>` : ''}
+        </div>
+        <div class="flex-row" style="gap:0.3rem;">
+          ${hero ? `
+            <button class="inspiration-btn ${hero.heroicInspiration ? 'active' : ''}" id="btn-at-insp" title="Inspiración Heroica">★</button>
+            ${(cls?.casterType !== 'none' || prepared.length > 0 || cantrips.length > 0)
+              ? `<button class="btn btn-secondary btn-xs" id="btn-at-open-spells">✨ Grimorio</button>`
+              : ''
+            }
+            <button class="btn btn-secondary btn-xs" id="btn-at-open-sheet">📄 Hoja</button>
+          ` : ''}
+        </div>
+      </div>
+
+      <!-- Economía del turno -->
+      <div class="turn-economy-bar mb-1" style="padding:0.42rem 0.6rem;">
+        <button class="economy-pill ${ts.action ? 'used' : ''}" data-turn-econ="action">${ts.action ? '✓' : '○'} Acción</button>
+        <button class="economy-pill ${ts.bonus ? 'used' : ''}" data-turn-econ="bonus">${ts.bonus ? '✓' : '○'} Acc. Adic.</button>
+        <button class="economy-pill ${ts.reaction ? 'used' : ''}" data-turn-econ="reaction">${ts.reaction ? '✓' : '○'} Reacción</button>
+        <button class="economy-pill ${ts.move ? 'used' : ''}" data-turn-econ="move">${ts.move ? '✓' : '○'} Mov. ${remMove}/${speed}p</button>
+      </div>
+
+      <!-- 🎯 Selector de Objetivo sincronizado con el mapa -->
+      <div class="target-banner ${targetCmb ? 'has-target' : ''} mb-1">
+        <div class="flex-row" style="gap:0.4rem;flex:1;min-width:0;">
+          <label for="sel-combat-target" class="small" style="font-weight:700;white-space:nowrap;">🎯 Objetivo:</label>
+          <select id="sel-combat-target" class="select input-sm" style="max-width:210px;padding:0.22rem 0.45rem;font-size:0.82rem;">
+            <option value="">— Pulsa en el mapa o elige aquí —</option>
+            ${possibleTargets.map(t => `
+              <option value="${t.id}" ${targetCmb?.id === t.id ? 'selected' : ''}>
+                ${escapeHtml(t.name)} (${t.hp}/${t.maxHp} PG · CA ${t.ac})
+              </option>
+            `).join('')}
+          </select>
+        </div>
+        ${targetCmb && coverInfo ? `
+          <div class="flex-row" style="gap:0.3rem;">
+            <span class="tag tag-ally">${coverInfo.distFeet}p</span>
+            <span class="tag ${coverInfo.level === 'total' ? 'tag-foe' : coverInfo.level === 'none' ? 'tag-hero' : 'tag-gold'}">
+              ${coverInfo.level === 'total' ? 'Bloqueado' : `CA ef. ${effAc}`}
+            </span>
+          </div>
+        ` : ''}
+      </div>
+
+      <!-- CAJA DE NARRACIÓN NOVELESCA (si acaba de resolverse una acción) -->
+      ${lastNarration ? renderNarrationBox(lastNarration) : ''}
+
+      <!-- ASISTENTE GUIADO DE DADO EN MESA (cuando ya eligió qué acción hacer) -->
+      ${pendingAction ? renderDiceResolverBox(pendingAction) : ''}
+
+      <!-- ⚔ ATAQUES (tanto de Héroe como parseados automáticamente para Enemigos!) -->
+      <div class="card-subtle mb-1" style="padding:0.7rem 0.8rem;">
+        <h4 class="mb-1" style="font-size:0.88rem;">⚔ ¿Qué ataque realiza ${escapeHtml(cmb.name)}?</h4>
+        <div class="turn-actions-list mb-1">
+          ${attacks.map((atk, i) => {
+            const toHit = hero ? calcAttackBonus(hero, atk) : (Number(atk.bonus) || 0);
+            const isRanged = atk.rangeType === 'ranged' || isRangedAction(atk.name, atk.damage);
+            const icon = isRanged ? '🏹' : '⚔';
+            return `
+              <button class="turn-action-chip" data-start-attack="${i}" style="padding:0.38rem 0.6rem;font-size:0.83rem;">
+                <span>${icon} <strong>${escapeHtml(atk.name)}</strong></span>
+                <span class="tag tag-hero">${formatMod(toHit)}</span>
+                <span class="small muted">${escapeHtml(atk.damage)}</span>
+                ${atk.mastery ? `<span class="tag tag-gold">${escapeHtml(atk.mastery)}</span>` : ''}
+              </button>
+            `;
+          }).join('')}
+        </div>
+
+        <!-- Acciones rápidas con narración -->
+        <div class="flex-row" style="gap:0.28rem;">
+          <button class="btn btn-secondary btn-xs" data-at-quick="Esquivar" data-at-econ="action">Esquivar</button>
+          <button class="btn btn-secondary btn-xs" data-at-quick="Correr" data-at-econ="action">Correr</button>
+          <button class="btn btn-secondary btn-xs" data-at-quick="Destrabarse" data-at-econ="action">Destrabarse</button>
+          <button class="btn btn-secondary btn-xs" data-at-quick="Esconderse" data-at-econ="action">Esconderse</button>
+          <button class="btn btn-secondary btn-xs" data-at-quick="Ayudar a un aliado" data-at-econ="action">Ayudar</button>
+          ${hero ? `<button class="btn btn-secondary btn-xs" id="btn-at-potion">🧪 Poción (2d4+2)</button>` : ''}
+        </div>
+      </div>
+
+      <!-- ✨ CONJUROS (si es lanzador) -->
+      ${hero && (slotEntries.length > 0 || cantrips.length > 0 || prepared.length > 0) ? `
+        <div class="card-subtle mb-1" style="padding:0.7rem 0.8rem;">
+          <div class="flex-between mb-1" style="flex-wrap:wrap;gap:0.35rem;">
+            <h4 style="font-size:0.88rem;">✨ Conjuros del Día</h4>
+            <div class="flex-row" style="gap:0.45rem;">
+              ${slotEntries.map(([lv, slot]) => {
+                const avail = Math.max(0, slot.max - slot.used);
+                return `
+                  <div class="flex-row" style="gap:0.2rem;">
+                    <span class="small muted"><strong>${slot.isPact ? `P${lv}` : `N${lv}`}:</strong></span>
+                    ${Array.from({ length: slot.max }).map((_, i) => `
+                      <button class="pip ${i >= avail ? 'used' : ''}" style="width:17px;height:17px;" data-at-slot-lv="${lv}" data-at-slot-idx="${i}">${i < avail ? '✦' : ''}</button>
+                    `).join('')}
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          <div class="flex-row" style="gap:0.28rem;">
+            ${cantrips.map(sp => `
+              <button class="btn btn-secondary btn-xs" data-start-spell="${sp.id}" data-spell-slot="0" title="${escapeHtml(`${sp.duration || ''} · ${sp.summary}`)}">✦ ${escapeHtml(sp.name)}</button>
+            `).join('')}
+            ${prepared.map(sp => {
+              const slotLv = findLowestAvailableSlot(hero, sp.level);
+              return `
+                <button class="btn ${slotLv ? 'btn-primary' : 'btn-secondary'} btn-xs" data-start-spell="${sp.id}" data-spell-slot="${slotLv || 0}" ${slotLv ? '' : 'disabled'} title="${escapeHtml(`${sp.duration || ''} · ${sp.summary}`)}">
+                  ✨ ${escapeHtml(sp.name)} (N${sp.level})
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      ` : ''}
+
+      <!-- ⚡ RECURSOS DE CLASE (héroe) o TÁCTICAS EDITABLES (enemigo) -->
+      ${hero && resources.length > 0 ? `
+        <div class="card-subtle" style="padding:0.65rem 0.8rem;">
+          <h4 class="mb-1" style="font-size:0.88rem;">⚡ Recursos de Clase</h4>
+          <div style="display:flex;flex-direction:column;gap:0.35rem;">
+            ${resources.map((res, rIdx) => {
+              const help = getResourceHelp(res);
+              return `
+                <div class="resource-item">
+                  <div class="resource-row">
+                    <button type="button" class="resource-label-btn" data-toggle-res-help aria-expanded="false" title="${escapeHtml(`${help.timing} — ${help.desc}`)}">
+                      <span>${escapeHtml(res.name)}</span>
+                      <span class="resource-help-icon" aria-hidden="true">?</span>
+                    </button>
+                    ${res.max <= 6 ? `
+                      <div class="pips-row">
+                        ${Array.from({ length: res.max }).map((_, i) => `
+                          <button class="pip gold ${i >= res.current ? 'used' : ''}" data-at-res-idx="${rIdx}" data-at-res-pip="${i}">${i < res.current ? '●' : ''}</button>
+                        `).join('')}
+                      </div>
+                    ` : `
+                      <div class="flex-row" style="gap:0.25rem;">
+                        <button class="btn btn-secondary btn-xs" data-at-res-idx="${rIdx}" data-at-res-delta="-1">-</button>
+                        <strong class="tabular small">${res.current}/${res.max}</strong>
+                        <button class="btn btn-secondary btn-xs" data-at-res-idx="${rIdx}" data-at-res-delta="1">+</button>
+                      </div>
+                    `}
+                  </div>
+                  <div class="resource-help-box" hidden>
+                    <div class="resource-help-timing">${escapeHtml(help.timing)}</div>
+                    <div>${escapeHtml(help.desc)}</div>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      ` : !hero ? `
+        <details class="card-subtle" style="padding:0.6rem 0.8rem;">
+          <summary class="small" style="cursor:pointer;font-weight:700;">📜 Ver / editar ficha y tácticas de ${escapeHtml(cmb.name)}</summary>
+          <textarea class="textarea mt-1" id="at-enemy-note" rows="2" placeholder="Ej. Cimitarra +4 (1d6+2) o Arco corto +4 (1d6+2).">${escapeHtml(cmb.note || '')}</textarea>
+        </details>
+      ` : ''}
+    </section>
+  `;
+}
+
+function renderDiceResolverBox(act) {
+  const targetLabel = act.targetName ? ` contra <strong>${escapeHtml(act.targetName)}</strong>` : '';
+
+  if (act.step === 'roll_d20') {
+    const needed = Math.max(1, act.effectiveAc - act.bonus);
+    const meleeWarn = act.rangeType === 'melee' && act.distFeet > 5;
+    const totalCoverWarn = act.coverLevel === 'total';
+    const coverText = act.coverLevel === 'half' ? ' (+2 Media Cobertura)' : act.coverLevel === 'three_quarters' ? ' (+5 Cobertura 3/4)' : '';
+
+    return `
+      <div class="resolver-box mb-1">
+        <div class="flex-between mb-1">
+          <strong class="small">🎲 Paso 1: Tira <code>1d20</code> en la mesa</strong>
+          <button class="btn btn-ghost btn-xs" id="btn-res-cancel">✕</button>
+        </div>
+        <p class="small">
+          <strong>${escapeHtml(act.actionName)}</strong>${targetLabel} ·
+          Sumamos <strong>${formatMod(act.bonus)}</strong> automáticamente.
+          ${act.targetName ? `CA efectiva: <strong>${act.effectiveAc}</strong>${coverText} (necesitas sacar <strong>${needed <= 20 ? `${needed}+` : '20 natural'}</strong> en el dado).` : ''}
+        </p>
+        ${meleeWarn ? `<p class="small mt-1" style="color:var(--accent-warn);font-weight:600;">⚠ Está a ${act.distFeet} pies (cuerpo a cuerpo suele ser a 5 pies).</p>` : ''}
+        ${totalCoverWarn ? `<p class="small mt-1" style="color:var(--accent-primary);font-weight:600;">🧱 Hay un muro en la línea de visión (Cobertura Total).</p>` : ''}
+
+        <form id="form-resolve-d20" class="resolver-die-row">
+          <label for="inp-d20-roll" class="small"><strong>Resultado del d20 (sin sumar bono):</strong></label>
+          <input type="number" min="1" max="20" id="inp-d20-roll" class="die-input-lg" placeholder="1–20" required autofocus>
+          <button type="submit" class="btn btn-primary btn-sm">Resolver tirada →</button>
+        </form>
+      </div>
+    `;
+  }
+
+  if (act.step === 'roll_save') {
+    return `
+      <div class="resolver-box mb-1">
+        <div class="flex-between mb-1">
+          <strong class="small">🎲 Tirada de Salvación (${escapeHtml(act.saveAbility)})</strong>
+          <button class="btn btn-ghost btn-xs" id="btn-res-cancel">✕</button>
+        </div>
+        <p class="small">
+          <strong>${escapeHtml(act.targetName || 'El objetivo')}</strong> debe tirar <strong>Salvación de ${escapeHtml(act.saveAbility)}</strong> en la mesa contra <strong>CD ${act.saveDc}</strong> por <strong>${escapeHtml(act.actionName)}</strong>.
+        </p>
+        <div class="resolver-die-row">
+          <button type="button" class="btn btn-primary btn-sm" id="btn-save-failed">✕ Falló la salvación</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-save-passed">✓ Superó la salvación</button>
+        </div>
+      </div>
+    `;
+  }
+
+  if (act.step === 'roll_damage') {
+    const headerMsg = act.mode === 'autohit'
+      ? `✨ <strong>¡Impacto automático!</strong> (${escapeHtml(act.actionName)})`
+      : act.isCrit
+        ? `💥 <strong>¡IMPACTO CRÍTICO (20 natural)!</strong> Tira los dados de daño DOBLES`
+        : act.mode === 'save'
+          ? (act.savePassed ? `✓ Salvación superada — aplica <strong>MITAD</strong> del daño` : `✕ Salvación fallada — aplica daño completo`)
+          : `✅ <strong>¡IMPACTO!</strong> (${act.d20Roll} ${formatMod(act.bonus)} = <strong>${act.totalRoll}</strong> vs CA ${act.effectiveAc})`;
+
+    return `
+      <div class="resolver-box mb-1">
+        <div class="flex-between mb-1">
+          <span class="small">${headerMsg}</span>
+          <button class="btn btn-ghost btn-xs" id="btn-res-cancel">✕</button>
+        </div>
+        <p class="small">
+          🎲 Tira <strong><code>${escapeHtml(act.damageExpr || '1d6')}</code></strong>${act.isCrit ? ' <strong>(dobla los dados por Crítico)</strong>' : ''} en la mesa e introduce el daño total para <strong>${escapeHtml(act.targetName || 'el objetivo')}</strong>:
+        </p>
+        <form id="form-resolve-damage" class="resolver-die-row">
+          <input type="number" min="0" max="999" id="inp-dmg-roll" class="die-input-lg" placeholder="Daño" required autofocus>
+          <button type="submit" class="btn btn-success btn-sm">Aplicar daño y narrar</button>
+        </form>
+      </div>
+    `;
+  }
+
+  if (act.step === 'roll_heal') {
+    return `
+      <div class="resolver-box mb-1">
+        <div class="flex-between mb-1">
+          <strong class="small">💚 Curación: ${escapeHtml(act.actionName)}</strong>
+          <button class="btn btn-ghost btn-xs" id="btn-res-cancel">✕</button>
+        </div>
+        <p class="small">
+          🎲 Tira <strong><code>${escapeHtml(act.healExpr || '2d4+2')}</code></strong> en la mesa e introduce cuántos PG recupera <strong>${escapeHtml(act.targetName)}</strong>:
+        </p>
+        <form id="form-resolve-heal" class="resolver-die-row">
+          <input type="number" min="1" max="999" id="inp-heal-roll" class="die-input-lg" placeholder="PG" required autofocus>
+          <button type="submit" class="btn btn-success btn-sm">Curar y narrar</button>
+        </form>
+      </div>
+    `;
+  }
+
+  return '';
+}
+
+function renderNarrationBox(nar) {
+  return `
+    <div class="narration-card outcome-${nar.outcome} mb-1">
+      <div class="flex-between" style="gap:0.4rem;">
+        <div class="flex-row" style="gap:0.35rem;">
+          <strong class="small">📖 ${escapeHtml(nar.title)}</strong>
+          ${nar.badge ? `<span class="tag ${nar.badgeClass || ''}">${escapeHtml(nar.badge)}</span>` : ''}
+        </div>
+        <div class="flex-row" style="gap:0.2rem;">
+          <button class="btn btn-ghost btn-xs" id="btn-nar-reroll" title="Generar otra frase novelesca">🔄</button>
+          <button class="btn btn-ghost btn-xs" id="btn-nar-close" title="Cerrar">✕</button>
+        </div>
+      </div>
+      <p class="narration-quote">«${escapeHtml(nar.text)}»</p>
+    </div>
+  `;
+}
+
+/* ==========================================================================
+   Eventos del Panel de Turno Activo + Resolución de Dados y Narrador
+   ========================================================================== */
+
+function consumeSpellAndEffectIfNeeded(camp, hero, activeCmb, spellMeta) {
+  if (!spellMeta || !hero) return;
+  const { slotLevel, spellObj } = spellMeta;
+  if (slotLevel > 0 && hero.spellSlots?.[slotLevel] && hero.spellSlots[slotLevel].used < hero.spellSlots[slotLevel].max) {
+    hero.spellSlots[slotLevel].used += 1;
+  }
+  hero.castLog = Array.isArray(hero.castLog) ? hero.castLog : [];
+  hero.castLog.push({ spellId: spellObj.id, name: spellObj.name, slotLevel, time: Date.now() });
+
+  if (spellObj.durationRounds > 0) {
+    addActiveEffectToCampaign(camp, {
+      name: spellObj.name,
+      casterId: hero.id,
+      casterName: hero.name,
+      remainingRounds: spellObj.durationRounds,
+      totalRounds: spellObj.durationRounds,
+      concentration: spellObj.concentration,
+      note: spellObj.summary
+    });
+  }
+  if (spellObj.concentration) {
+    hero.concentratingSpell = spellObj.name;
+    hero.conditions = hero.conditions || [];
+    if (!hero.conditions.includes('concentrando')) hero.conditions.push('concentrando');
+    if (activeCmb) {
+      activeCmb.conditions = activeCmb.conditions || [];
+      if (!activeCmb.conditions.includes('concentrando')) activeCmb.conditions.push('concentrando');
+    }
+  }
+}
+
+function bindActiveTurnPanelEvents(container, camp, activeCmb, activeHero, ctx) {
+  const panel = container.querySelector('.active-turn-panel');
+  if (!panel) return;
+
+  // Foco automático en el input del dado si está abierto el asistente
+  setTimeout(() => {
+    const dieInp = panel.querySelector('#inp-d20-roll, #inp-dmg-roll, #inp-heal-roll');
+    if (dieInp) dieInp.focus();
+  }, 20);
+
+  // Cambiar objetivo desde el desplegable (sincronizado con el mapa!)
+  panel.querySelector('#sel-combat-target')?.addEventListener('change', (e) => {
+    setSelectedGridTargetId(e.target.value || null);
+    if (pendingAction) {
+      // Actualizar objetivo en la acción pendiente si cambió
+      const list = camp.combat.combatants || [];
+      const newTgt = list.find(x => x.id === e.target.value);
+      if (newTgt) {
+        const cov = calcCoverBetween(camp.combat, activeCmb, newTgt);
+        pendingAction.targetId = newTgt.id;
+        pendingAction.targetName = newTgt.name;
+        pendingAction.baseAc = Number(newTgt.ac) || 10;
+        pendingAction.coverLevel = cov.level;
+        pendingAction.distFeet = cov.distFeet;
+        pendingAction.effectiveAc = pendingAction.baseAc + coverAcBonus(cov.level);
+      }
+    }
+    store.notify();
+  });
+
+  // Economía del turno
+  panel.querySelectorAll('[data-turn-econ]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const k = btn.dataset.turnEcon;
+      store.mutateActiveCampaign(c => {
+        const t = c.combat.combatants.find(x => x.id === activeCmb.id);
+        if (!t) return;
+        const ts = ensureTurnState(t);
+        ts[k] = !ts[k];
+      });
+    });
+  });
+
+  panel.querySelector('#btn-at-open-sheet')?.addEventListener('click', () => {
+    if (activeHero) openCharacterSheetModal(activeHero.id, ctx, 'stats');
+  });
+  panel.querySelector('#btn-at-open-spells')?.addEventListener('click', () => {
+    if (activeHero) openCharacterSheetModal(activeHero.id, ctx, 'magic');
+  });
+
+  panel.querySelector('#btn-at-insp')?.addEventListener('click', () => {
+    if (!activeHero) return;
+    store.mutateActiveCampaign(c => {
+      const h = c.characters.find(x => x.id === activeHero.id);
+      if (h) h.heroicInspiration = !h.heroicInspiration;
+    });
+  });
+
+  // Helper para obtener objetivo actual o sugerir el primer enemigo/héroe vivo
+  const resolveDefaultTarget = (preferAlly = false) => {
+    const list = camp.combat.combatants || [];
+    const mapTgtId = getSelectedGridTargetId();
+    const explicit = list.find(x => x.id === mapTgtId && x.id !== activeCmb.id);
+    if (explicit) return explicit;
+    if (preferAlly) return activeCmb;
+    const isHeroTurn = activeCmb.type === 'hero' || activeCmb.type === 'ally';
+    const candidates = list.filter(x => x.id !== activeCmb.id && x.hp > 0 && (isHeroTurn ? x.type === 'foe' : x.type !== 'foe'));
+    if (candidates[0]) {
+      setSelectedGridTargetId(candidates[0].id);
+      return candidates[0];
+    }
+    return list.find(x => x.id !== activeCmb.id) || null;
+  };
+
+  // 1) Iniciar un ATAQUE (Héroe o Enemigo) -> abre el Asistente de Dado en Mesa
+  panel.querySelectorAll('[data-start-attack]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.startAttack);
+      const attacks = activeHero ? (activeHero.attacks || []) : parseEnemyAttacks(activeCmb.note || '');
+      const atk = attacks[idx];
+      if (!atk) return;
+
+      const tgt = resolveDefaultTarget(false);
+      const cov = tgt ? calcCoverBetween(camp.combat, activeCmb, tgt) : { level: 'none', distFeet: 5 };
+      const bonus = activeHero ? calcAttackBonus(activeHero, atk) : (Number(atk.bonus) || 0);
+      const baseAc = tgt ? (Number(tgt.ac) || 10) : 12;
+
+      pendingAction = {
+        step: 'roll_d20',
+        mode: 'attack',
+        attackerId: activeCmb.id,
+        attackerName: activeCmb.name,
+        targetId: tgt?.id || null,
+        targetName: tgt?.name || 'el objetivo',
+        actionName: atk.name,
+        weaponKind: atk.weaponKind || classifyWeaponKind(atk.name, atk.damage),
+        rangeType: atk.rangeType || (isRangedAction(atk.name, atk.damage) ? 'ranged' : 'melee'),
+        mastery: atk.mastery || '',
+        bonus,
+        damageExpr: atk.damage || '1d6',
+        effectiveAc: baseAc + coverAcBonus(cov.level),
+        baseAc,
+        coverLevel: cov.level,
+        distFeet: cov.distFeet,
+        spellMeta: null,
+        econ: 'action'
+      };
+      store.notify();
+    });
+  });
+
+  // 2) Iniciar un CONJURO (Truco o Preparado) -> guía según sea ataque, salvación, auto-hit, curación o buff
+  panel.querySelectorAll('[data-start-spell]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (!activeHero) return;
+      const spId = btn.dataset.startSpell;
+      const slotLevel = Number(btn.dataset.spellSlot) || 0;
+      const sp = getAllSpellsMap(activeHero)[spId];
+      if (!sp) return;
+      if (sp.level > 0 && slotLevel === 0) return;
+
+      const info = analyzeSpellAction(sp, activeHero);
+      const spellStats = calcSpellStats(activeHero) || { dc: 12, attackBonus: 4 };
+      const econ = sp.castingTime.toLowerCase().includes('adicional')
+        ? 'bonus'
+        : sp.castingTime.toLowerCase().includes('reacción')
+          ? 'reaction'
+          : 'action';
+
+      if (info.mode === 'utility') {
+        // Conjuro de apoyo/utilidad (ej. Armadura de Mago, Escudo, Bendición, Detectar Magia) -> resuelve al instante con narración!
+        const tgt = getSelectedGridTargetId()
+          ? (camp.combat.combatants || []).find(x => x.id === getSelectedGridTargetId()) || activeCmb
+          : activeCmb;
+        store.mutateActiveCampaign(c => {
+          const h = c.characters.find(x => x.id === activeHero.id);
+          const t = c.combat.combatants.find(x => x.id === activeCmb.id);
+          if (t) ensureTurnState(t)[econ] = true;
+          consumeSpellAndEffectIfNeeded(c, h, t, { slotLevel, spellObj: sp });
+          pushCombatLog(c, `${h.name} lanza ${sp.name}${slotLevel > 0 ? ` (Nv.${slotLevel})` : ''}${sp.durationRounds > 0 ? ` · ${sp.duration}` : ''}.`);
+        });
+        const params = { outcome: 'buff', attackerName: activeHero.name, targetName: tgt.name, actionName: sp.name, weaponKind: info.weaponKind };
+        lastNarration = {
+          outcome: 'buff',
+          title: `${sp.name}${sp.durationRounds > 0 ? ` · ${sp.duration}` : ''}`,
+          badge: slotLevel > 0 ? `Espacio Nv.${slotLevel}` : 'Truco',
+          badgeClass: 'tag-ally',
+          text: generateNarrative(params),
+          params
+        };
+        pendingAction = null;
+        store.notify();
+        return;
+      }
+
+      if (info.mode === 'heal') {
+        const tgt = resolveDefaultTarget(true);
+        pendingAction = {
+          step: 'roll_heal',
+          mode: 'heal',
+          attackerId: activeCmb.id,
+          attackerName: activeHero.name,
+          targetId: tgt.id,
+          targetName: tgt.name,
+          actionName: sp.name,
+          weaponKind: 'heal',
+          healExpr: info.healExpr,
+          spellMeta: { slotLevel, spellObj: sp },
+          econ
+        };
+        store.notify();
+        return;
+      }
+
+      const tgt = resolveDefaultTarget(false);
+      const cov = tgt ? calcCoverBetween(camp.combat, activeCmb, tgt) : { level: 'none', distFeet: 15 };
+      const baseAc = tgt ? (Number(tgt.ac) || 10) : 12;
+
+      if (info.mode === 'autohit') {
+        pendingAction = {
+          step: 'roll_damage',
+          mode: 'autohit',
+          attackerId: activeCmb.id,
+          attackerName: activeHero.name,
+          targetId: tgt?.id || null,
+          targetName: tgt?.name || 'el objetivo',
+          actionName: sp.name,
+          weaponKind: info.weaponKind,
+          damageExpr: info.damageExpr,
+          isCrit: false,
+          spellMeta: { slotLevel, spellObj: sp },
+          econ
+        };
+        store.notify();
+        return;
+      }
+
+      if (info.mode === 'save') {
+        pendingAction = {
+          step: 'roll_save',
+          mode: 'save',
+          attackerId: activeCmb.id,
+          attackerName: activeHero.name,
+          targetId: tgt?.id || null,
+          targetName: tgt?.name || 'el objetivo',
+          actionName: sp.name,
+          weaponKind: info.weaponKind,
+          saveAbility: info.saveAbility,
+          saveDc: spellStats.dc,
+          damageExpr: info.damageExpr,
+          halfOnSave: info.halfOnSave,
+          spellMeta: { slotLevel, spellObj: sp },
+          econ
+        };
+        store.notify();
+        return;
+      }
+
+      // Conjuro con tirada de ataque
+      pendingAction = {
+        step: 'roll_d20',
+        mode: 'attack',
+        attackerId: activeCmb.id,
+        attackerName: activeHero.name,
+        targetId: tgt?.id || null,
+        targetName: tgt?.name || 'el objetivo',
+        actionName: sp.name,
+        weaponKind: info.weaponKind,
+        rangeType: 'ranged',
+        bonus: spellStats.attackBonus,
+        damageExpr: info.damageExpr,
+        effectiveAc: baseAc + coverAcBonus(cov.level),
+        baseAc,
+        coverLevel: cov.level,
+        distFeet: cov.distFeet,
+        spellMeta: { slotLevel, spellObj: sp },
+        econ
+      };
+      store.notify();
+    });
+  });
+
+  // Poción de curación (Acción Adicional 2024)
+  panel.querySelector('#btn-at-potion')?.addEventListener('click', () => {
+    const tgt = getSelectedGridTargetId()
+      ? (camp.combat.combatants || []).find(x => x.id === getSelectedGridTargetId()) || activeCmb
+      : activeCmb;
+    pendingAction = {
+      step: 'roll_heal',
+      mode: 'heal',
+      attackerId: activeCmb.id,
+      attackerName: activeCmb.name,
+      targetId: tgt.id,
+      targetName: tgt.name,
+      actionName: 'Poción de Curación',
+      weaponKind: 'heal',
+      healExpr: '2d4+2 PG',
+      spellMeta: null,
+      econ: 'bonus'
+    };
+    store.notify();
+  });
+
+  // Acciones rápidas con narración novelesca
+  panel.querySelectorAll('[data-at-quick]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const label = btn.dataset.atQuick;
+      const econ = btn.dataset.atEcon || 'action';
+      store.mutateActiveCampaign(c => {
+        const t = c.combat.combatants.find(x => x.id === activeCmb.id);
+        if (t) ensureTurnState(t)[econ] = true;
+        pushCombatLog(c, `${activeCmb.name}: ${label}.`);
+      });
+      const params = { outcome: 'quick', attackerName: activeCmb.name, actionName: label };
+      lastNarration = {
+        outcome: 'quick',
+        title: `${activeCmb.name} — ${label}`,
+        badge: econ === 'bonus' ? 'Acc. Adicional' : 'Acción',
+        badgeClass: 'tag-gold',
+        text: generateNarrative(params),
+        params
+      };
+      pendingAction = null;
+      store.notify();
+    });
+  });
+
+  // --- RESOLUCIÓN DE PASOS DEL ASISTENTE DE DADOS ---
+  panel.querySelector('#btn-res-cancel')?.addEventListener('click', () => {
+    pendingAction = null;
+    store.notify();
+  });
+
+  // Paso A: Resolver tirada de d20 (ataque)
+  panel.querySelector('#form-resolve-d20')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!pendingAction) return;
+    const d20 = parseInt(panel.querySelector('#inp-d20-roll').value, 10);
+    if (Number.isNaN(d20) || d20 < 1 || d20 > 20) return;
+
+    const act = pendingAction;
+    const total = d20 + act.bonus;
+    const isFumble = d20 === 1;
+    const isCrit = d20 === 20;
+    const hits = isCrit || (!isFumble && total >= act.effectiveAc);
+
+    // Marcar acción usada y gastar espacio de conjuro si era un conjuro
+    store.mutateActiveCampaign(c => {
+      const t = c.combat.combatants.find(x => x.id === act.attackerId);
+      if (t) ensureTurnState(t)[act.econ || 'action'] = true;
+      if (act.spellMeta && activeHero) {
+        const h = c.characters.find(x => x.id === activeHero.id);
+        consumeSpellAndEffectIfNeeded(c, h, t, act.spellMeta);
+      }
+      if (!hits) {
+        pushCombatLog(c, `${act.attackerName} falla ${act.actionName} contra ${act.targetName} (dado ${d20}${formatMod(act.bonus)} = ${total} vs CA ${act.effectiveAc}).`);
+      }
+    });
+
+    if (!hits) {
+      const outcome = isFumble ? 'fumble' : 'miss';
+      const params = {
+        outcome,
+        attackerName: act.attackerName,
+        targetName: act.targetName,
+        actionName: act.actionName,
+        weaponKind: act.weaponKind,
+        coverLevel: act.coverLevel
+      };
+      lastNarration = {
+        outcome,
+        title: isFumble ? '¡Pifia! (1 natural)' : `Fallo (${d20} ${formatMod(act.bonus)} = ${total} vs CA ${act.effectiveAc})`,
+        badge: 'No impacta',
+        badgeClass: 'tag-gold',
+        text: generateNarrative(params),
+        params
+      };
+      pendingAction = null;
+      store.notify();
+    } else {
+      // ¡Impacto! Pasamos al paso de tirar daño
+      pendingAction = {
+        ...act,
+        step: 'roll_damage',
+        isCrit,
+        d20Roll: d20,
+        totalRoll: total,
+        spellMeta: null // Ya consumido arriba
+      };
+      store.notify();
+    }
+  });
+
+  // Paso B: Resolver Salvación (Falló / Superó)
+  const handleSaveResult = (passed) => {
+    if (!pendingAction) return;
+    const act = pendingAction;
+    store.mutateActiveCampaign(c => {
+      const t = c.combat.combatants.find(x => x.id === act.attackerId);
+      if (t) ensureTurnState(t)[act.econ || 'action'] = true;
+      if (act.spellMeta && activeHero) {
+        const h = c.characters.find(x => x.id === activeHero.id);
+        consumeSpellAndEffectIfNeeded(c, h, t, act.spellMeta);
+      }
+    });
+
+    const needsDamage = Boolean(act.damageExpr) && (!passed || act.halfOnSave);
+    if (needsDamage) {
+      pendingAction = {
+        ...act,
+        step: 'roll_damage',
+        savePassed: passed,
+        spellMeta: null
+      };
+      store.notify();
+    } else {
+      const outcome = passed ? 'save_pass' : 'save_fail';
+      const params = {
+        outcome,
+        attackerName: act.attackerName,
+        targetName: act.targetName,
+        actionName: act.actionName,
+        weaponKind: act.weaponKind,
+        saveAbility: act.saveAbility,
+        damage: 0
+      };
+      store.mutateActiveCampaign(c => {
+        pushCombatLog(c, `${act.targetName} ${passed ? 'supera' : 'falla'} salvación de ${act.saveAbility} (CD ${act.saveDc}) ante ${act.actionName}.`);
+      });
+      lastNarration = {
+        outcome,
+        title: passed ? `Salvación de ${act.saveAbility} superada` : `¡Efecto aplicado! (Falla ${act.saveAbility})`,
+        badge: `CD ${act.saveDc}`,
+        badgeClass: passed ? 'tag-gold' : 'tag-hero',
+        text: generateNarrative(params),
+        params
+      };
+      pendingAction = null;
+      store.notify();
+    }
+  };
+
+  panel.querySelector('#btn-save-failed')?.addEventListener('click', () => handleSaveResult(false));
+  panel.querySelector('#btn-save-passed')?.addEventListener('click', () => handleSaveResult(true));
+
+  // Paso C: Aplicar daño y generar narración novelesca
+  panel.querySelector('#form-resolve-damage')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!pendingAction) return;
+    const dmg = Math.max(0, parseInt(panel.querySelector('#inp-dmg-roll').value, 10) || 0);
+    const act = pendingAction;
+
+    // Si era autohit (Proyectil Mágico), gastar espacio ahora
+    if (act.spellMeta && activeHero) {
+      store.mutateActiveCampaign(c => {
+        const h = c.characters.find(x => x.id === activeHero.id);
+        const t = c.combat.combatants.find(x => x.id === act.attackerId);
+        if (t) ensureTurnState(t)[act.econ || 'action'] = true;
+        consumeSpellAndEffectIfNeeded(c, h, t, act.spellMeta);
+      });
+    }
+
+    let remainingHp = 1;
+    if (act.targetId && dmg > 0) {
+      applyCombatantHpDelta(act.targetId, -dmg, ctx);
+      const updated = store.getActiveCampaign()?.combat?.combatants?.find(x => x.id === act.targetId);
+      if (updated) remainingHp = updated.hp;
+    }
+
+    let outcome = 'hit';
+    if (remainingHp <= 0 && act.targetId) outcome = 'kill';
+    else if (act.isCrit) outcome = 'crit';
+    else if (act.mode === 'save') outcome = act.savePassed ? 'save_pass' : 'save_fail';
+
+    const params = {
+      outcome,
+      attackerName: act.attackerName,
+      targetName: act.targetName,
+      actionName: act.actionName,
+      weaponKind: act.weaponKind,
+      damage: dmg,
+      saveAbility: act.saveAbility
+    };
+
+    lastNarration = {
+      outcome,
+      title: outcome === 'kill'
+        ? `¡${act.targetName} cae derrotado!`
+        : act.isCrit
+          ? `¡Crítico! — ${dmg} de daño`
+          : `¡Impacto! — ${dmg} de daño`,
+      badge: act.mastery ? `Maestría: ${act.mastery}` : `-${dmg} PG`,
+      badgeClass: outcome === 'kill' || act.isCrit ? 'tag-foe' : 'tag-hero',
+      text: generateNarrative(params),
+      params
+    };
+    pendingAction = null;
+    store.notify();
+  });
+
+  // Paso D: Aplicar curación y narrar
+  panel.querySelector('#form-resolve-heal')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!pendingAction) return;
+    const heal = Math.max(1, parseInt(panel.querySelector('#inp-heal-roll').value, 10) || 1);
+    const act = pendingAction;
+
+    store.mutateActiveCampaign(c => {
+      const t = c.combat.combatants.find(x => x.id === act.attackerId);
+      if (t) ensureTurnState(t)[act.econ || 'action'] = true;
+      if (act.spellMeta && activeHero) {
+        const h = c.characters.find(x => x.id === activeHero.id);
+        consumeSpellAndEffectIfNeeded(c, h, t, act.spellMeta);
+      }
+    });
+
+    if (act.targetId) {
+      applyCombatantHpDelta(act.targetId, heal, ctx);
+    }
+
+    const params = {
+      outcome: 'heal',
+      attackerName: act.attackerName,
+      targetName: act.targetName,
+      actionName: act.actionName,
+      weaponKind: 'heal',
+      damage: heal
+    };
+    lastNarration = {
+      outcome: 'heal',
+      title: `Curación — +${heal} PG a ${act.targetName}`,
+      badge: `+${heal} PG`,
+      badgeClass: 'tag-hero',
+      text: generateNarrative(params),
+      params
+    };
+    pendingAction = null;
+    store.notify();
+  });
+
+  // Botones de la caja de narración
+  panel.querySelector('#btn-nar-reroll')?.addEventListener('click', () => {
+    if (!lastNarration?.params) return;
+    lastNarration.text = generateNarrative({ ...lastNarration.params, previousText: lastNarration.text });
+    store.notify();
+  });
+  panel.querySelector('#btn-nar-close')?.addEventListener('click', () => {
+    lastNarration = null;
+    store.notify();
+  });
+
+  // Pips de espacios de conjuro manuales
+  panel.querySelectorAll('[data-at-slot-lv]').forEach(pip => {
+    pip.addEventListener('click', () => {
+      if (!activeHero) return;
+      const lv = pip.dataset.atSlotLv;
+      const idx = Number(pip.dataset.atSlotIdx);
+      store.mutateActiveCampaign(c => {
+        const h = c.characters.find(x => x.id === activeHero.id);
+        const slot = h?.spellSlots?.[lv];
+        if (!slot) return;
+        const avail = slot.max - slot.used;
+        if (idx < avail) slot.used = Math.min(slot.max, slot.used + 1);
+        else slot.used = Math.max(0, slot.used - 1);
+      });
+    });
+  });
+
+  // Recursos de clase
+  panel.querySelectorAll('[data-at-res-pip]').forEach(pip => {
+    pip.addEventListener('click', () => {
+      if (!activeHero) return;
+      const rIdx = Number(pip.dataset.atResIdx);
+      const idx = Number(pip.dataset.atResPip);
+      store.mutateActiveCampaign(c => {
+        const h = c.characters.find(x => x.id === activeHero.id);
+        const r = h?.resources?.[rIdx];
+        if (!r) return;
+        const wasSpending = idx < r.current;
+        r.current = wasSpending ? idx : idx + 1;
+        if (wasSpending) {
+          const low = r.name.toLowerCase();
+          if (low.includes('hechicería innata')) {
+            addActiveEffectToCampaign(c, { name: 'Hechicería Innata (+1 CD y Ventaja)', casterId: h.id, casterName: h.name, remainingRounds: 10, totalRounds: 10, concentration: false });
+            pushCombatLog(c, `${h.name} activa Hechicería Innata (10 rondas).`);
+          } else if (low.includes('furia')) {
+            addActiveEffectToCampaign(c, { name: 'Furia (+2 daño y Resistencia)', casterId: h.id, casterName: h.name, remainingRounds: 10, totalRounds: 10, concentration: false });
+            pushCombatLog(c, `${h.name} entra en Furia (10 rondas).`);
+          }
+        }
+      });
+    });
+  });
+
+  panel.querySelectorAll('[data-at-res-delta]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (!activeHero) return;
+      const rIdx = Number(btn.dataset.atResIdx);
+      const delta = Number(btn.dataset.atResDelta);
+      store.mutateActiveCampaign(c => {
+        const h = c.characters.find(x => x.id === activeHero.id);
+        const r = h?.resources?.[rIdx];
+        if (!r) return;
+        r.current = Math.max(0, Math.min(r.max, r.current + delta));
+      });
+    });
+  });
+
+  panel.querySelectorAll('[data-toggle-res-help]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const box = btn.closest('.resource-item')?.querySelector('.resource-help-box');
+      if (!box) return;
+      const willShow = box.hidden;
+      box.hidden = !willShow;
+      btn.setAttribute('aria-expanded', String(willShow));
+    });
+  });
+
+  panel.querySelector('#at-enemy-note')?.addEventListener('change', (e) => {
+    const val = e.target.value;
+    store.mutateActiveCampaign(c => {
+      const t = c.combat.combatants.find(x => x.id === activeCmb.id);
+      if (t) t.note = val;
+    });
+  });
+}
+
+/* ==========================================================================
+   Concentración, Efectos Activos, Toolbar y Filas de Iniciativa
    ========================================================================== */
 
 function renderConcentrationAlertBanner(pending, camp) {
@@ -391,13 +1383,13 @@ function renderActiveEffectsBar(effects) {
       <div class="flex-between" style="flex-wrap:wrap;gap:0.5rem;">
         <div class="flex-row" style="gap:0.45rem;">
           <strong class="small">⏱ Conjuros y Efectos Activos (${effects.length})</strong>
-          ${effects.length === 0 ? `<span class="small muted">Los conjuros con duración (ej. Armadura de Mago 8h, Bendición 1 min) aparecerán aquí automáticamente.</span>` : ''}
+          ${effects.length === 0 ? `<span class="small muted">Los conjuros con duración (Armadura de Mago 8 h, Bendición 1 min...) aparecerán aquí automáticamente.</span>` : ''}
         </div>
         <div class="flex-row" style="gap:0.3rem;">
           <span class="small muted">Avanzar tiempo:</span>
-          <button class="btn btn-secondary btn-xs" data-adv-time="10" title="Avanzar 1 minuto (10 rondas)">+1 min</button>
-          <button class="btn btn-secondary btn-xs" data-adv-time="100" title="Avanzar 10 minutos (100 rondas)">+10 min</button>
-          <button class="btn btn-secondary btn-xs" data-adv-time="600" title="Avanzar 1 hora (600 rondas)">+1 h</button>
+          <button class="btn btn-secondary btn-xs" data-adv-time="10">+1 min</button>
+          <button class="btn btn-secondary btn-xs" data-adv-time="100">+10 min</button>
+          <button class="btn btn-secondary btn-xs" data-adv-time="600">+1 h</button>
           <button class="btn btn-ghost btn-xs" id="btn-add-custom-effect">+ Efecto</button>
         </div>
       </div>
@@ -428,11 +1420,7 @@ function bindActiveEffectsEvents(container, ctx) {
           pushCombatLog(c, `Tiempo avanzado (${formatDurationRounds(delta)}). Expiraron: ${expiredNames.join(', ')}.`);
         }
       });
-      if (expiredNames.length > 0) {
-        ctx.showToast(`⏱ Expiraron: ${expiredNames.join(', ')}`);
-      } else {
-        ctx.showToast(`⏱ Tiempo avanzado (+${formatDurationRounds(delta)}).`);
-      }
+      ctx.showToast(expiredNames.length ? `⏱ Expiraron: ${expiredNames.join(', ')}` : `⏱ Tiempo avanzado (+${formatDurationRounds(delta)}).`);
     });
   });
 
@@ -442,9 +1430,7 @@ function bindActiveEffectsEvents(container, ctx) {
       store.mutateActiveCampaign(c => {
         const eff = (c.activeEffects || []).find(e => e.id === effId);
         c.activeEffects = (c.activeEffects || []).filter(e => e.id !== effId);
-        if (eff?.concentration && eff.casterId) {
-          dropHeroConcentration(c, eff.casterId);
-        }
+        if (eff?.concentration && eff.casterId) dropHeroConcentration(c, eff.casterId);
       });
     });
   });
@@ -503,187 +1489,6 @@ function bindActiveEffectsEvents(container, ctx) {
   });
 }
 
-/* ==========================================================================
-   Panel de Turno Activo
-   ========================================================================== */
-
-function renderActiveTurnPanel(cmb, hero, round) {
-  const ts = ensureTurnState(cmb);
-  const speed = hero ? getSpeed(hero) : 30;
-  const moved = Number(cmb.movedFeetThisTurn) || 0;
-  const remMove = Math.max(0, speed - moved);
-  const cls = hero ? CLASS_MAP[hero.classId] : null;
-
-  const attacks = hero ? (hero.attacks || []) : [];
-  const resources = hero ? (hero.resources || []) : [];
-  const slotEntries = hero ? Object.entries(hero.spellSlots || {}).filter(([, s]) => s && s.max > 0) : [];
-  const spellMap = hero ? getAllSpellsMap(hero) : {};
-  const cantrips = hero ? (hero.cantrips || []).map(id => spellMap[id]).filter(Boolean) : [];
-  const prepared = hero ? (hero.preparedSpells || []).map(id => spellMap[id]).filter(Boolean).sort((a, b) => a.level - b.level) : [];
-
-  return `
-    <section class="active-turn-panel card mb-2" data-active-cmb="${cmb.id}">
-      <div class="flex-between mb-1" style="flex-wrap:wrap;gap:0.6rem;">
-        <div class="flex-row" style="gap:0.5rem;">
-          <span class="tag tag-gold">▶ Ronda ${round} · Turno Actual</span>
-          <h2 style="font-size:1.25rem;">${escapeHtml(cmb.name)}</h2>
-          <span class="tag">CA ${cmb.ac}</span>
-          <span class="tag ${cmb.hp <= 0 ? 'tag-foe' : 'tag-hero'}">${cmb.hp} / ${cmb.maxHp} PG</span>
-          ${hero && cmb.hp <= 0 ? `<span class="tag tag-foe">💀 ¡Tira Salvación de Muerte!</span>` : ''}
-          ${hero?.concentratingSpell ? `<span class="tag tag-gold">◎ Conc.: ${escapeHtml(hero.concentratingSpell)}</span>` : ''}
-        </div>
-        <div class="flex-row" style="gap:0.35rem;">
-          ${hero ? `
-            <button class="inspiration-btn ${hero.heroicInspiration ? 'active' : ''}" id="btn-at-insp" title="Inspiración Heroica">★ Inspiración</button>
-            ${(cls?.casterType !== 'none' || prepared.length > 0 || cantrips.length > 0)
-              ? `<button class="btn btn-secondary btn-xs" id="btn-at-open-spells">✨ Grimorio</button>`
-              : ''
-            }
-            <button class="btn btn-secondary btn-xs" id="btn-at-open-sheet">📄 Hoja</button>
-          ` : ''}
-        </div>
-      </div>
-
-      <div class="turn-economy-bar mb-2">
-        <span class="small muted" style="font-weight:700;">Economía del turno:</span>
-        <button class="economy-pill ${ts.action ? 'used' : ''}" data-turn-econ="action">${ts.action ? '✓' : '○'} Acción</button>
-        <button class="economy-pill ${ts.bonus ? 'used' : ''}" data-turn-econ="bonus">${ts.bonus ? '✓' : '○'} Acc. Adicional</button>
-        <button class="economy-pill ${ts.reaction ? 'used' : ''}" data-turn-econ="reaction">${ts.reaction ? '✓' : '○'} Reacción</button>
-        <button class="economy-pill ${ts.move ? 'used' : ''}" data-turn-econ="move">${ts.move ? '✓' : '○'} Movimiento (${remMove}/${speed}p)</button>
-      </div>
-
-      ${hero ? `
-        <div class="active-turn-grid">
-          <div class="card-subtle">
-            <h4 class="mb-1">⚔ Ataques y Armas (pulsa para registrar acción)</h4>
-            ${attacks.length === 0 ? `<p class="small muted mb-1">Sin armas configuradas en la ficha.</p>` : `
-              <div class="turn-actions-list mb-1">
-                ${attacks.map((atk, i) => {
-                  const toHit = calcAttackBonus(hero, atk);
-                  return `
-                    <button class="turn-action-chip" data-at-attack="${i}">
-                      <strong>${escapeHtml(atk.name)}</strong>
-                      <span class="tag tag-hero">${formatMod(toHit)}</span>
-                      <span class="small">${escapeHtml(atk.damage)}</span>
-                      ${atk.mastery ? `<span class="tag tag-gold">${escapeHtml(atk.mastery)}</span>` : ''}
-                    </button>
-                  `;
-                }).join('')}
-              </div>
-            `}
-
-            <div class="flex-row mt-1" style="gap:0.3rem;">
-              <button class="btn btn-secondary btn-xs" data-at-quick="Esquivar" data-at-econ="action">Esquivar</button>
-              <button class="btn btn-secondary btn-xs" data-at-quick="Correr" data-at-econ="action">Correr</button>
-              <button class="btn btn-secondary btn-xs" data-at-quick="Destrabarse" data-at-econ="action">Destrabarse</button>
-              <button class="btn btn-secondary btn-xs" data-at-quick="Esconderse" data-at-econ="action">Esconderse</button>
-              <button class="btn btn-secondary btn-xs" data-at-quick="Ayudar a un aliado" data-at-econ="action">Ayudar</button>
-              <button class="btn btn-secondary btn-xs" data-at-quick="Bebió Poción de Curación (2024)" data-at-econ="bonus">🧪 Poción (Acc. Adic.)</button>
-            </div>
-          </div>
-
-          <div class="card-subtle">
-            ${(slotEntries.length > 0 || cantrips.length > 0 || prepared.length > 0) ? `
-              <div class="flex-between mb-1" style="flex-wrap:wrap;gap:0.4rem;">
-                <h4>✨ Conjuros y Espacios</h4>
-                <div class="flex-row" style="gap:0.5rem;">
-                  ${slotEntries.map(([lv, slot]) => {
-                    const avail = Math.max(0, slot.max - slot.used);
-                    return `
-                      <div class="flex-row" style="gap:0.25rem;">
-                        <span class="small muted"><strong>${slot.isPact ? `P${lv}` : `Nv.${lv}`}:</strong></span>
-                        ${Array.from({ length: slot.max }).map((_, i) => `
-                          <button class="pip ${i >= avail ? 'used' : ''}" style="width:18px;height:18px;" data-at-slot-lv="${lv}" data-at-slot-idx="${i}">${i < avail ? '✦' : ''}</button>
-                        `).join('')}
-                      </div>
-                    `;
-                  }).join('')}
-                </div>
-              </div>
-
-              <div class="flex-row mb-1" style="gap:0.3rem;">
-                ${cantrips.map(sp => `
-                  <button class="btn btn-secondary btn-xs" data-at-cast-cantrip="${sp.id}" title="${escapeHtml(`${sp.duration || ''} · ${sp.summary}`)}">✦ ${escapeHtml(sp.name)}</button>
-                `).join('')}
-                ${prepared.map(sp => {
-                  const slotLv = findLowestAvailableSlot(hero, sp.level);
-                  return `
-                    <button class="btn ${slotLv ? 'btn-primary' : 'btn-secondary'} btn-xs" data-at-cast-spell="${sp.id}" data-at-cast-lv="${slotLv || 0}" ${slotLv ? '' : 'disabled'} title="${escapeHtml(`${sp.duration || ''} · ${sp.summary}`)}">
-                      ✨ ${escapeHtml(sp.name)} (Nv.${sp.level}${sp.durationRounds > 0 ? ` · ${sp.duration}` : ''})
-                    </button>
-                  `;
-                }).join('')}
-              </div>
-            ` : ''}
-
-            ${resources.length > 0 ? `
-              <h4 class="${(slotEntries.length > 0 || prepared.length > 0) ? 'mt-1 ' : ''}mb-1">⚡ Recursos de Clase</h4>
-              <div style="display:flex;flex-direction:column;gap:0.4rem;">
-                ${resources.map((res, rIdx) => {
-                  const help = getResourceHelp(res);
-                  return `
-                    <div class="resource-item">
-                      <div class="resource-row">
-                        <button type="button" class="resource-label-btn" data-toggle-res-help aria-expanded="false" title="${escapeHtml(`${help.timing} — ${help.desc}`)}">
-                          <span>${escapeHtml(res.name)}</span>
-                          <span class="resource-help-icon" aria-hidden="true">?</span>
-                        </button>
-                        ${res.max <= 6 ? `
-                          <div class="pips-row">
-                            ${Array.from({ length: res.max }).map((_, i) => `
-                              <button class="pip gold ${i >= res.current ? 'used' : ''}" data-at-res-idx="${rIdx}" data-at-res-pip="${i}">${i < res.current ? '●' : ''}</button>
-                            `).join('')}
-                          </div>
-                        ` : `
-                          <div class="flex-row" style="gap:0.25rem;">
-                            <button class="btn btn-secondary btn-xs" data-at-res-idx="${rIdx}" data-at-res-delta="-1">-</button>
-                            <strong class="tabular small">${res.current}/${res.max}</strong>
-                            <button class="btn btn-secondary btn-xs" data-at-res-idx="${rIdx}" data-at-res-delta="1">+</button>
-                          </div>
-                        `}
-                      </div>
-                      <div class="resource-help-box" hidden>
-                        <div class="resource-help-timing">${escapeHtml(help.timing)}</div>
-                        <div>${escapeHtml(help.desc)}</div>
-                      </div>
-                    </div>
-                  `;
-                }).join('')}
-              </div>
-            ` : (slotEntries.length === 0 && cantrips.length === 0 && prepared.length === 0) ? `
-              <p class="small muted">Sin conjuros ni recursos adicionales registrados.</p>
-            ` : ''}
-          </div>
-        </div>
-      ` : `
-        <div class="active-turn-grid">
-          <div class="card-subtle">
-            <div class="field">
-              <label for="at-enemy-note">⚔ Ficha, ataques y tácticas de ${escapeHtml(cmb.name)}</label>
-              <textarea class="textarea" id="at-enemy-note" rows="2" placeholder="Ej. Cimitarra +4 (1d6+2) o Arco corto +4 (1d6+2).">${escapeHtml(cmb.note || '')}</textarea>
-            </div>
-          </div>
-          <div class="card-subtle">
-            <h4 class="mb-1">📋 Registrar acción de ${escapeHtml(cmb.name)}</h4>
-            <div class="flex-row mb-1" style="gap:0.35rem;">
-              <button class="btn btn-primary btn-xs" data-at-quick="Atacó cuerpo a cuerpo" data-at-econ="action">⚔ Atacó cuerpo a cuerpo</button>
-              <button class="btn btn-secondary btn-xs" data-at-quick="Atacó a distancia" data-at-econ="action">🏹 Atacó a distancia</button>
-              <button class="btn btn-secondary btn-xs" data-at-quick="Lanzó conjuro / habilidad" data-at-econ="action">✨ Habilidad</button>
-              <button class="btn btn-secondary btn-xs" data-at-quick="Se escondió o destrabó" data-at-econ="bonus">Acc. Adicional</button>
-              <button class="btn btn-secondary btn-xs" data-at-quick="Corrió / se movió" data-at-econ="action">Corrió</button>
-              <button class="btn btn-secondary btn-xs" data-at-quick="Esquivó" data-at-econ="action">Esquivó</button>
-            </div>
-            <form id="at-custom-log-form" class="flex-row" style="flex-wrap:nowrap;gap:0.35rem;">
-              <input class="input input-sm" id="at-custom-log-input" placeholder="Anotar acción concreta (ej. Atacó a Bram por 5 daño)…">
-              <button class="btn btn-secondary btn-xs" type="submit">Anotar</button>
-            </form>
-          </div>
-        </div>
-      `}
-    </section>
-  `;
-}
-
 function findLowestAvailableSlot(hero, minLevel) {
   const entries = Object.entries(hero.spellSlots || {})
     .map(([lv, s]) => ({ lv: Number(lv), avail: Math.max(0, (s.max || 0) - (s.used || 0)) }))
@@ -706,7 +1511,7 @@ function renderCombatantRow(cmb, idx, isTurn, hero) {
   return `
     <div class="combatant-row ${isTurn ? 'is-turn' : ''} ${defeated ? 'is-defeated' : ''}" data-cmb-id="${cmb.id}">
       <div style="text-align:center;">
-        <input type="number" class="init-input" data-cmb-init value="${cmb.initiative}" title="Resultado de iniciativa (dado + bono)">
+        <input type="number" class="init-input" data-cmb-init value="${cmb.initiative}" title="Resultado de iniciativa">
         <div class="muted" style="font-size:0.68rem;margin-top:2px;">Inic.${cmb.type === 'hero' ? ` (${formatMod(cmb.initBonus)})` : ''}</div>
       </div>
 
@@ -717,11 +1522,9 @@ function renderCombatantRow(cmb, idx, isTurn, hero) {
           <span class="tag">CA ${cmb.ac}</span>
           ${isTurn ? `<span class="tag tag-gold">▶ Turno</span>` : ''}
           ${defeated && cmb.type === 'foe' ? `<span class="tag tag-foe">Derrotado</span>` : ''}
-          ${ts.reaction ? `<span class="tag" title="Ya gastó su Reacción esta ronda">Reac. usada</span>` : ''}
+          ${ts.reaction ? `<span class="tag">Reac. usada</span>` : ''}
         </div>
-
         ${(!hero && cmb.note) ? `<p class="small muted mt-1">${escapeHtml(cmb.note)}</p>` : ''}
-
         <div class="conditions-row mt-1">
           ${conds.map(cid => {
             const found = CONDITIONS_2024.find(x => x.id === cid);
@@ -758,25 +1561,21 @@ function renderCombatantRow(cmb, idx, isTurn, hero) {
       </div>
 
       <div class="flex-row" style="gap:0.2rem;justify-content:flex-end;">
-        ${!isTurn ? `<button class="btn btn-ghost btn-xs" data-cmb-focus="${idx}" title="Pasar el turno activo aquí">▶</button>` : ''}
-        ${isCaster ? `<button class="btn btn-secondary btn-xs" data-cmb-spells="${hero.id}" title="Abrir Grimorio de ${escapeHtml(hero.name)}">✨</button>` : ''}
-        ${hero ? `<button class="btn btn-secondary btn-xs" data-cmb-sheet="${hero.id}" title="Abrir Hoja de ${escapeHtml(hero.name)}">📄</button>` : ''}
-        <button class="btn btn-ghost btn-xs" data-cmb-del title="Quitar del combate">✕</button>
+        ${!isTurn ? `<button class="btn btn-ghost btn-xs" data-cmb-focus="${idx}" title="Pasar turno aquí">▶</button>` : ''}
+        ${isCaster ? `<button class="btn btn-secondary btn-xs" data-cmb-spells="${hero.id}" title="Grimorio">✨</button>` : ''}
+        ${hero ? `<button class="btn btn-secondary btn-xs" data-cmb-sheet="${hero.id}" title="Hoja">📄</button>` : ''}
+        <button class="btn btn-ghost btn-xs" data-cmb-del title="Quitar">✕</button>
       </div>
     </div>
   `;
 }
-
-/* ==========================================================================
-   Eventos de Toolbar, Rondas Exactas y Turnos
-   ========================================================================== */
 
 function bindCombatToolbarEvents(container, camp, ctx) {
   container.querySelector('#btn-goto-dm-from-combat')?.addEventListener('click', () => ctx.navigate('dmguide'));
 
   const loadParty = () => {
     if (camp.characters.length === 0) {
-      ctx.showToast('Primero crea algún personaje en la pestaña Grupo y Mesa.');
+      ctx.showToast('Primero crea algún personaje en Grupo y Mesa.');
       return;
     }
     let added = 0;
@@ -821,12 +1620,12 @@ function bindCombatToolbarEvents(container, camp, ctx) {
   container.querySelector('#btn-empty-load-party')?.addEventListener('click', loadParty);
 
   container.querySelector('#btn-reopen-setup')?.addEventListener('click', () => {
-    store.mutateActiveCampaign(c => {
-      c.combat.phase = 'setup';
-    });
+    clearTurnAssistant();
+    store.mutateActiveCampaign(c => { c.combat.phase = 'setup'; });
   });
 
   container.querySelector('#btn-sort-init')?.addEventListener('click', () => {
+    clearTurnAssistant();
     store.mutateActiveCampaign(c => {
       c.combat.combatants.sort((a, b) => {
         const diff = (Number(b.initiative) || 0) - (Number(a.initiative) || 0);
@@ -840,10 +1639,10 @@ function bindCombatToolbarEvents(container, camp, ctx) {
     ctx.showToast('Orden de iniciativa actualizado.');
   });
 
-  // Siguiente Turno (salta enemigos derrotados + incrementa ronda + descuenta 1 ronda de efectos activos)
   container.querySelector('#btn-next-turn')?.addEventListener('click', () => {
     let newRoundToast = '';
     let expiredToast = '';
+    clearTurnAssistant();
     store.mutateActiveCampaign(c => {
       const list = c.combat.combatants;
       const len = list.length;
@@ -851,7 +1650,6 @@ function bindCombatToolbarEvents(container, camp, ctx) {
 
       let nextIdx = c.combat.activeIndex;
       let wrapped = false;
-
       for (let step = 0; step < len; step++) {
         nextIdx += 1;
         if (nextIdx >= len) {
@@ -862,7 +1660,6 @@ function bindCombatToolbarEvents(container, camp, ctx) {
       }
 
       c.combat.activeIndex = nextIdx;
-
       if (wrapped) {
         c.combat.round = (Number(c.combat.round) || 1) + 1;
         const expired = advanceCampaignEffects(c, 1);
@@ -883,12 +1680,12 @@ function bindCombatToolbarEvents(container, camp, ctx) {
       }
       resetGridMeasurement();
     });
-
     if (expiredToast) ctx.showToast(expiredToast);
     else if (newRoundToast) ctx.showToast(newRoundToast);
   });
 
   container.querySelector('#btn-prev-turn')?.addEventListener('click', () => {
+    clearTurnAssistant();
     store.mutateActiveCampaign(c => {
       const list = c.combat.combatants;
       const len = list.length;
@@ -909,7 +1706,8 @@ function bindCombatToolbarEvents(container, camp, ctx) {
   });
 
   container.querySelector('#btn-clear-foes')?.addEventListener('click', () => {
-    if (!confirm('¿Terminar este combate? Se limpiarán los enemigos y el orden de iniciativa (tus héroes mantienen su PG y conjuros).')) return;
+    if (!confirm('¿Terminar este combate? Se limpiarán los enemigos y el orden de iniciativa (tus héroes mantienen sus PG y conjuros).')) return;
+    clearTurnAssistant();
     store.mutateActiveCampaign(c => {
       c.combat.combatants = c.combat.combatants.filter(x => x.type === 'hero');
       c.combat.phase = 'setup';
@@ -923,7 +1721,7 @@ function bindCombatToolbarEvents(container, camp, ctx) {
         x.movedFeetThisTurn = 0;
       });
     });
-    ctx.showToast('Combate terminado. ¡Listo para el próximo encuentro!');
+    ctx.showToast('Combate terminado.');
   });
 
   container.querySelector('#btn-clear-log')?.addEventListener('click', () => {
@@ -969,246 +1767,6 @@ function bindCombatToolbarEvents(container, camp, ctx) {
   });
 }
 
-function bindActiveTurnPanelEvents(container, activeCmb, activeHero, ctx) {
-  const panel = container.querySelector('.active-turn-panel');
-  if (!panel) return;
-
-  panel.querySelectorAll('[data-turn-econ]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const k = btn.dataset.turnEcon;
-      store.mutateActiveCampaign(c => {
-        const t = c.combat.combatants.find(x => x.id === activeCmb.id);
-        if (!t) return;
-        const ts = ensureTurnState(t);
-        ts[k] = !ts[k];
-      });
-    });
-  });
-
-  panel.querySelector('#btn-at-open-sheet')?.addEventListener('click', () => {
-    if (activeHero) openCharacterSheetModal(activeHero.id, ctx, 'stats');
-  });
-  panel.querySelector('#btn-at-open-spells')?.addEventListener('click', () => {
-    if (activeHero) openCharacterSheetModal(activeHero.id, ctx, 'magic');
-  });
-
-  panel.querySelector('#btn-at-insp')?.addEventListener('click', () => {
-    if (!activeHero) return;
-    store.mutateActiveCampaign(c => {
-      const h = c.characters.find(x => x.id === activeHero.id);
-      if (h) h.heroicInspiration = !h.heroicInspiration;
-    });
-  });
-
-  panel.querySelectorAll('[data-at-attack]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      if (!activeHero) return;
-      const idx = Number(btn.dataset.atAttack);
-      const atk = activeHero.attacks?.[idx];
-      if (!atk) return;
-      const toHit = calcAttackBonus(activeHero, atk);
-      store.mutateActiveCampaign(c => {
-        const t = c.combat.combatants.find(x => x.id === activeCmb.id);
-        if (t) ensureTurnState(t).action = true;
-        pushCombatLog(c, `${activeHero.name} ataca con ${atk.name} (${formatMod(toHit)}, ${atk.damage}${atk.mastery ? ` · ${atk.mastery}` : ''}).`);
-      });
-      ctx.showToast(`${activeHero.name}: ${atk.name} (${formatMod(toHit)} · ${atk.damage})`);
-    });
-  });
-
-  panel.querySelectorAll('[data-at-quick]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const label = btn.dataset.atQuick;
-      const econ = btn.dataset.atEcon || 'action';
-      store.mutateActiveCampaign(c => {
-        const t = c.combat.combatants.find(x => x.id === activeCmb.id);
-        if (t) ensureTurnState(t)[econ] = true;
-        pushCombatLog(c, `${activeCmb.name}: ${label}.`);
-      });
-      ctx.showToast(`${activeCmb.name}: ${label}.`);
-    });
-  });
-
-  panel.querySelectorAll('[data-at-slot-lv]').forEach(pip => {
-    pip.addEventListener('click', () => {
-      if (!activeHero) return;
-      const lv = pip.dataset.atSlotLv;
-      const idx = Number(pip.dataset.atSlotIdx);
-      store.mutateActiveCampaign(c => {
-        const h = c.characters.find(x => x.id === activeHero.id);
-        const slot = h?.spellSlots?.[lv];
-        if (!slot) return;
-        const avail = slot.max - slot.used;
-        if (idx < avail) slot.used = Math.min(slot.max, slot.used + 1);
-        else slot.used = Math.max(0, slot.used - 1);
-      });
-    });
-  });
-
-  panel.querySelectorAll('[data-at-cast-cantrip]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      if (!activeHero) return;
-      const id = btn.dataset.atCastCantrip;
-      let msg = '';
-      store.mutateActiveCampaign(c => {
-        const h = c.characters.find(x => x.id === activeHero.id);
-        const t = c.combat.combatants.find(x => x.id === activeCmb.id);
-        if (!h) return;
-        const sp = getAllSpellsMap(h)[id];
-        if (!sp) return;
-        const econ = sp.castingTime.toLowerCase().includes('adicional') ? 'bonus' : sp.castingTime.toLowerCase().includes('reacción') ? 'reaction' : 'action';
-        if (t) ensureTurnState(t)[econ] = true;
-        h.castLog = Array.isArray(h.castLog) ? h.castLog : [];
-        h.castLog.push({ spellId: sp.id, name: sp.name, slotLevel: 0, time: Date.now() });
-        if (sp.durationRounds > 0) {
-          addActiveEffectToCampaign(c, {
-            name: sp.name,
-            casterId: h.id,
-            casterName: h.name,
-            remainingRounds: sp.durationRounds,
-            totalRounds: sp.durationRounds,
-            concentration: sp.concentration,
-            note: sp.summary
-          });
-        }
-        if (sp.concentration) {
-          h.concentratingSpell = sp.name;
-          h.conditions = h.conditions || [];
-          if (!h.conditions.includes('concentrando')) h.conditions.push('concentrando');
-          if (t) {
-            t.conditions = t.conditions || [];
-            if (!t.conditions.includes('concentrando')) t.conditions.push('concentrando');
-          }
-        }
-        pushCombatLog(c, `${h.name} lanza el truco ${sp.name}.`);
-        msg = `${h.name} lanza ${sp.name}${sp.durationRounds > 0 ? ` (${sp.duration})` : ''}.`;
-      });
-      if (msg) ctx.showToast(msg);
-    });
-  });
-
-  panel.querySelectorAll('[data-at-cast-spell]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      if (!activeHero) return;
-      const id = btn.dataset.atCastSpell;
-      const lv = Number(btn.dataset.atCastLv);
-      if (!lv) return;
-      let msg = '';
-      store.mutateActiveCampaign(c => {
-        const h = c.characters.find(x => x.id === activeHero.id);
-        const t = c.combat.combatants.find(x => x.id === activeCmb.id);
-        if (!h) return;
-        const sp = getAllSpellsMap(h)[id];
-        const slot = h.spellSlots?.[lv];
-        if (!sp || !slot || slot.used >= slot.max) return;
-
-        slot.used += 1;
-        const econ = sp.castingTime.toLowerCase().includes('adicional') ? 'bonus' : sp.castingTime.toLowerCase().includes('reacción') ? 'reaction' : 'action';
-        if (t) ensureTurnState(t)[econ] = true;
-        h.castLog = Array.isArray(h.castLog) ? h.castLog : [];
-        h.castLog.push({ spellId: sp.id, name: sp.name, slotLevel: lv, time: Date.now() });
-
-        let endedPrev = [];
-        if (sp.durationRounds > 0) {
-          endedPrev = addActiveEffectToCampaign(c, {
-            name: sp.name,
-            casterId: h.id,
-            casterName: h.name,
-            remainingRounds: sp.durationRounds,
-            totalRounds: sp.durationRounds,
-            concentration: sp.concentration,
-            note: sp.summary
-          });
-        }
-        if (sp.concentration) {
-          h.concentratingSpell = sp.name;
-          h.conditions = h.conditions || [];
-          if (!h.conditions.includes('concentrando')) h.conditions.push('concentrando');
-          if (t) {
-            t.conditions = t.conditions || [];
-            if (!t.conditions.includes('concentrando')) t.conditions.push('concentrando');
-          }
-        }
-        const rem = slot.max - slot.used;
-        pushCombatLog(c, `${h.name} lanza ${sp.name} (Nv.${lv}${sp.durationRounds > 0 ? `, ${sp.duration}` : ''}).`);
-        msg = `${h.name} lanza ${sp.name} (Nv.${lv}) · Quedan ${rem}/${slot.max}${endedPrev.length ? ` · Terminó ${endedPrev.join(', ')}` : ''}.`;
-      });
-      if (msg) ctx.showToast(msg);
-    });
-  });
-
-  panel.querySelectorAll('[data-at-res-pip]').forEach(pip => {
-    pip.addEventListener('click', () => {
-      if (!activeHero) return;
-      const rIdx = Number(pip.dataset.atResIdx);
-      const idx = Number(pip.dataset.atResPip);
-      store.mutateActiveCampaign(c => {
-        const h = c.characters.find(x => x.id === activeHero.id);
-        const r = h?.resources?.[rIdx];
-        if (!r) return;
-        const wasSpending = idx < r.current;
-        r.current = wasSpending ? idx : idx + 1;
-        // Si gasta Hechicería Innata o Furia, registrar duración de 1 minuto (10 rondas) automáticamente
-        if (wasSpending) {
-          const low = r.name.toLowerCase();
-          if (low.includes('hechicería innata')) {
-            addActiveEffectToCampaign(c, { name: 'Hechicería Innata (+1 CD y Ventaja)', casterId: h.id, casterName: h.name, remainingRounds: 10, totalRounds: 10, concentration: false });
-            pushCombatLog(c, `${h.name} activa Hechicería Innata (10 rondas).`);
-          } else if (low.includes('furia')) {
-            addActiveEffectToCampaign(c, { name: 'Furia (+2 daño y Resistencia)', casterId: h.id, casterName: h.name, remainingRounds: 10, totalRounds: 10, concentration: false });
-            pushCombatLog(c, `${h.name} entra en Furia (10 rondas).`);
-          }
-        }
-      });
-    });
-  });
-
-  panel.querySelectorAll('[data-at-res-delta]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      if (!activeHero) return;
-      const rIdx = Number(btn.dataset.atResIdx);
-      const delta = Number(btn.dataset.atResDelta);
-      store.mutateActiveCampaign(c => {
-        const h = c.characters.find(x => x.id === activeHero.id);
-        const r = h?.resources?.[rIdx];
-        if (!r) return;
-        r.current = Math.max(0, Math.min(r.max, r.current + delta));
-      });
-    });
-  });
-
-  panel.querySelectorAll('[data-toggle-res-help]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const box = btn.closest('.resource-item')?.querySelector('.resource-help-box');
-      if (!box) return;
-      const willShow = box.hidden;
-      box.hidden = !willShow;
-      btn.setAttribute('aria-expanded', String(willShow));
-    });
-  });
-
-  panel.querySelector('#at-enemy-note')?.addEventListener('change', (e) => {
-    const val = e.target.value;
-    store.mutateActiveCampaign(c => {
-      const t = c.combat.combatants.find(x => x.id === activeCmb.id);
-      if (t) t.note = val;
-    });
-  });
-
-  panel.querySelector('#at-custom-log-form')?.addEventListener('submit', (e) => {
-    e.preventDefault();
-    const inp = panel.querySelector('#at-custom-log-input');
-    const txt = inp.value.trim();
-    if (!txt) return;
-    store.mutateActiveCampaign(c => {
-      const t = c.combat.combatants.find(x => x.id === activeCmb.id);
-      if (t) ensureTurnState(t).action = true;
-      pushCombatLog(c, `${activeCmb.name}: ${txt}`);
-    });
-    inp.value = '';
-  });
-}
-
 function bindCombatantRowEvents(container, ctx) {
   container.querySelectorAll('[data-cmb-id]').forEach(row => {
     const cmbId = row.dataset.cmbId;
@@ -1223,6 +1781,7 @@ function bindCombatantRowEvents(container, ctx) {
 
     row.querySelector('[data-cmb-focus]')?.addEventListener('click', (e) => {
       const idx = Number(e.currentTarget.dataset.cmbFocus);
+      clearTurnAssistant();
       store.mutateActiveCampaign(c => {
         c.combat.activeIndex = idx;
         const target = c.combat.combatants[idx];
@@ -1240,8 +1799,7 @@ function bindCombatantRowEvents(container, ctx) {
 
     row.querySelectorAll('[data-cmb-hp]').forEach(btn => {
       btn.addEventListener('click', () => {
-        const delta = Number(btn.dataset.cmbHp);
-        applyCombatantHpDelta(cmbId, delta, ctx);
+        applyCombatantHpDelta(cmbId, Number(btn.dataset.cmbHp), ctx);
       });
     });
 
@@ -1269,11 +1827,10 @@ function bindCombatantRowEvents(container, ctx) {
           if (h) {
             h.conditions = h.conditions || [];
             if (!h.conditions.includes(cid)) h.conditions.push(cid);
-            // Condiciones incapacitantes rompen la concentración automáticamente en D&D 2024
             if (CONCENTRATION_BREAKING_CONDS.includes(cid) && (h.concentratingSpell || h.conditions.includes('concentrando'))) {
               const dropped = dropHeroConcentration(c, h.id) || 'su conjuro';
               pushCombatLog(c, `${h.name} quedó ${cid} y perdió automáticamente la concentración en ${dropped}.`);
-              droppedToast = `⚠ ${h.name} perdió la concentración en ${dropped} (estado incapacitante).`;
+              droppedToast = `⚠ ${h.name} perdió la concentración en ${dropped}.`;
             }
           }
         }
@@ -1289,9 +1846,8 @@ function bindCombatantRowEvents(container, ctx) {
           if (!t) return;
           t.conditions = (t.conditions || []).filter(x => x !== cid);
           if (t.characterId) {
-            if (cid === 'concentrando') {
-              dropHeroConcentration(c, t.characterId);
-            } else {
+            if (cid === 'concentrando') dropHeroConcentration(c, t.characterId);
+            else {
               const h = c.characters.find(x => x.id === t.characterId);
               if (h) h.conditions = (h.conditions || []).filter(x => x !== cid);
             }
@@ -1303,9 +1859,7 @@ function bindCombatantRowEvents(container, ctx) {
     row.querySelector('[data-cmb-del]')?.addEventListener('click', () => {
       store.mutateActiveCampaign(c => {
         c.combat.combatants = c.combat.combatants.filter(x => x.id !== cmbId);
-        if (c.combat.activeIndex >= c.combat.combatants.length) {
-          c.combat.activeIndex = 0;
-        }
+        if (c.combat.activeIndex >= c.combat.combatants.length) c.combat.activeIndex = 0;
       });
     });
   });
@@ -1331,7 +1885,6 @@ function applyCombatantHpDelta(cmbId, delta, ctx) {
           }
           hero.hp.current = Math.max(0, hero.hp.current - dmg);
 
-          // Comprobar Concentración si recibió daño
           const isConc = Boolean(hero.concentratingSpell || (hero.conditions || []).includes('concentrando'));
           if (isConc && rawDamage > 0) {
             const spName = hero.concentratingSpell || 'su conjuro';
