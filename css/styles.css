@@ -2164,19 +2164,19 @@ button {
 .tactical-grid {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(var(--grid-cols, 12), minmax(42px, 1fr));
+  grid-template-columns: repeat(var(--grid-cols, 12), minmax(36px, 1fr));
   gap: 2px;
   background: var(--border-strong);
   border: 2px solid var(--border-strong);
   border-radius: var(--radius-md);
   overflow: hidden;
-  min-width: 540px;
+  min-width: 440px;
 }
 
 .grid-cell {
   position: relative;
   aspect-ratio: 1 / 1;
-  min-height: 44px;
+  min-height: 38px;
   border: none;
   padding: 0;
   background: var(--bg-elevated);
@@ -2215,16 +2215,16 @@ button {
 }
 
 .terrain-glyph {
-  font-size: 0.95rem;
+  font-size: 0.9rem;
   opacity: 0.85;
   pointer-events: none;
 }
 
 .grid-token {
   position: relative;
-  z-index: 2;
-  width: 78%;
-  height: 78%;
+  z-index: 3;
+  width: 80%;
+  height: 80%;
   border-radius: 50%;
   color: #fff;
   display: flex;
@@ -2233,7 +2233,7 @@ button {
   justify-content: center;
   line-height: 1;
   box-shadow: 0 2px 6px hsla(0, 0%, 0%, 0.28);
-  border: 2px solid rgba(255, 255, 255, 0.85);
+  border: 2px solid rgba(255, 255, 255, 0.88);
   transition: transform 0.12s ease;
 }
 
@@ -2251,20 +2251,22 @@ button {
 }
 
 .grid-token.is-down {
-  opacity: 0.42;
-  filter: grayscale(0.75);
+  background: #8f887f !important;
+  color: #f4efe8;
+  border-color: #d6cfc5;
+  filter: grayscale(0.8);
 }
 
 .grid-token-initials {
   font-family: var(--font-display);
   font-weight: 700;
-  font-size: 0.76rem;
+  font-size: 0.72rem;
 }
 
 .grid-token-hp {
-  font-size: 0.62rem;
+  font-size: 0.6rem;
   font-weight: 800;
-  opacity: 0.92;
+  opacity: 0.94;
   font-variant-numeric: tabular-nums;
 }
 
@@ -2274,13 +2276,14 @@ button {
   width: 100%;
   height: 100%;
   pointer-events: none;
-  z-index: 4;
+  z-index: 1;
 }
 
 .los-line {
   stroke-width: 9;
   stroke-linecap: round;
   stroke-dasharray: 22 14;
+  opacity: 0.88;
 }
 
 .los-none { stroke: hsl(146, 54%, 38%); }
@@ -2288,9 +2291,108 @@ button {
 .los-three_quarters { stroke: hsl(24, 82%, 44%); }
 .los-total { stroke: hsl(4, 72%, 46%); stroke-dasharray: none; }
 
+/* Cockpit 2 columnas: Tablero a la izquierda + Acción/Narrador a la derecha (sin scroll) */
+.combat-cockpit {
+  display: grid;
+  grid-template-columns: minmax(0, 1.32fr) minmax(350px, 1fr);
+  gap: 1.05rem;
+  align-items: start;
+}
+
+.combat-cockpit .tactical-board-card,
+.combat-cockpit .active-turn-panel {
+  margin-bottom: 0;
+}
+
+.target-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  padding: 0.55rem 0.75rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-alt);
+  border: 1px solid var(--border-strong);
+}
+
+.target-banner.has-target {
+  background: var(--accent-magic-soft);
+  border-color: hsla(214, 46%, 38%, 0.35);
+}
+
+.resolver-box {
+  background: var(--bg-surface-alt);
+  border: 1.5px solid var(--accent-gold);
+  border-radius: var(--radius-md);
+  padding: 0.85rem 0.95rem;
+}
+
+.resolver-die-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-top: 0.55rem;
+}
+
+.die-input-lg {
+  width: 72px;
+  height: 40px;
+  border-radius: var(--radius-sm);
+  border: 2px solid var(--accent-primary);
+  background: var(--bg-elevated);
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.die-input-lg:focus {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--accent-primary-soft);
+}
+
+.narration-card {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-left: 4px solid var(--accent-primary);
+  border-radius: var(--radius-md);
+  padding: 0.85rem 1rem;
+  box-shadow: var(--shadow-sm);
+  animation: modalIn 0.16s ease-out;
+}
+
+.narration-card.outcome-hit,
+.narration-card.outcome-crit,
+.narration-card.outcome-kill,
+.narration-card.outcome-heal {
+  border-left-color: var(--accent-hp);
+}
+
+.narration-card.outcome-miss,
+.narration-card.outcome-fumble {
+  border-left-color: var(--accent-gold);
+}
+
+.narration-quote {
+  font-family: var(--font-display);
+  font-size: 0.98rem;
+  line-height: 1.55;
+  color: var(--ink-primary);
+  margin-top: 0.35rem;
+}
+
 /* ==========================================================================
    Responsive
    ========================================================================== */
+
+@media (max-width: 1080px) {
+  .combat-cockpit {
+    grid-template-columns: 1fr;
+  }
+}
 
 @media (max-width: 900px) {
   .journal-layout,

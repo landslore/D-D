@@ -21,6 +21,18 @@ export function setSelectedGridToken(cmbId) {
   targetTokenId = null;
 }
 
+export function getSelectedGridTokenId() {
+  return selectedTokenId;
+}
+
+export function getSelectedGridTargetId() {
+  return targetTokenId;
+}
+
+export function setSelectedGridTargetId(cmbId) {
+  targetTokenId = cmbId || null;
+}
+
 export function ensureCombatGrid(combat) {
   if (!combat.grid || !combat.grid.cols) {
     combat.grid = { cols: 12, rows: 8, cells: {} };
