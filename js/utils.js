@@ -153,7 +153,10 @@ export function getSpeed(char) {
 
 export function getInitials(name) {
   const clean = (name || '?').trim();
-  const parts = clean.split(/\s+/).filter(Boolean);
+  const parts = clean
+    .split(/\s+/)
+    .map(w => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''))
+    .filter(Boolean);
   if (parts.length === 0) return '?';
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return (parts[0][0] + parts[1][0]).toUpperCase();
