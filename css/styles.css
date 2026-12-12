@@ -2135,12 +2135,97 @@ button {
   color: var(--accent-primary);
 }
 
-/* Tablero Táctico (Cuadrícula 5 pies/casilla) */
-.grid-tools-bar {
+/* Tablero Táctico Personalizable (Cuadrícula 5 pies/casilla) */
+.grid-controls-strip {
   display: flex;
   align-items: center;
   gap: 0.35rem;
   flex-wrap: wrap;
+}
+
+.grid-mode-switch {
+  display: inline-flex;
+  gap: 0.25rem;
+}
+
+.grid-compact-select {
+  width: auto !important;
+  max-width: 195px;
+  font-size: 0.76rem !important;
+  padding: 0.25rem 0.45rem !important;
+  height: auto !important;
+}
+
+.map-editor-panel {
+  padding: 0.65rem 0.75rem;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+}
+
+.palette-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.palette-group {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.palette-cat-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--ink-muted);
+  min-width: 68px;
+}
+
+.palette-chips {
+  display: flex;
+  align-items: center;
+  gap: 0.28rem;
+  flex-wrap: wrap;
+  flex: 1;
+}
+
+.palette-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.24rem;
+  padding: 0.22rem 0.5rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  color: var(--ink-primary);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.palette-chip:hover {
+  border-color: var(--accent-primary);
+  background: var(--bg-surface-hover);
+}
+
+.palette-chip.active {
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
+  color: #fff;
+  box-shadow: 0 2px 6px hsla(8, 60%, 35%, 0.28);
+}
+
+.palette-hint {
+  margin-top: 0.45rem;
+  padding-top: 0.4rem;
+  border-top: 1px dashed var(--border-subtle);
+  font-size: 0.77rem;
+  line-height: 1.35;
 }
 
 .cover-measure-bar {
@@ -2149,11 +2234,11 @@ button {
   justify-content: space-between;
   gap: 0.6rem;
   flex-wrap: wrap;
-  padding: 0.55rem 0.8rem;
+  padding: 0.5rem 0.75rem;
   border-radius: var(--radius-sm);
   background: var(--accent-magic-soft);
   border: 1px solid hsla(214, 46%, 38%, 0.35);
-  font-size: 0.84rem;
+  font-size: 0.82rem;
 }
 
 .tactical-grid-wrap {
@@ -2162,15 +2247,92 @@ button {
 }
 
 .tactical-grid {
+  --map-floor: #e2dcd0;
+  --map-grid-line: #b7ae9d;
+  --map-wall: #3b342d;
+  --map-wall-hi: #52493f;
+  --map-corridor: #efe9dc;
   position: relative;
   display: grid;
   grid-template-columns: repeat(var(--grid-cols, 12), minmax(36px, 1fr));
   gap: 2px;
-  background: var(--border-strong);
-  border: 2px solid var(--border-strong);
+  background: var(--map-grid-line);
+  border: 3px solid var(--map-wall);
   border-radius: var(--radius-md);
   overflow: hidden;
   min-width: 440px;
+  user-select: none;
+  box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.12);
+}
+
+.tactical-grid.is-editing {
+  cursor: crosshair;
+  box-shadow: 0 0 0 2px var(--accent-gold);
+}
+
+/* === 8 AMBIENTACIONES VISUALES === */
+.tactical-grid.theme-dungeon {
+  --map-floor: #d9d3c7;
+  --map-grid-line: #aba395;
+  --map-wall: #3a3632;
+  --map-wall-hi: #554f49;
+  --map-corridor: #ebe5d8;
+}
+
+.tactical-grid.theme-tavern {
+  --map-floor: #e3c89e;
+  --map-grid-line: #b49263;
+  --map-wall: #4b2f1c;
+  --map-wall-hi: #6d472c;
+  --map-corridor: #f0dbb8;
+}
+
+.tactical-grid.theme-forest {
+  --map-floor: #c8dcba;
+  --map-grid-line: #9ab58a;
+  --map-wall: #2e4529;
+  --map-wall-hi: #425f3c;
+  --map-corridor: #dfd0b2;
+}
+
+.tactical-grid.theme-sewer {
+  --map-floor: #c5cfd1;
+  --map-grid-line: #8f9ea1;
+  --map-wall: #2c383b;
+  --map-wall-hi: #435357;
+  --map-corridor: #dce3e4;
+}
+
+.tactical-grid.theme-street {
+  --map-floor: #d6cfc3;
+  --map-grid-line: #a49b8d;
+  --map-wall: #4d3b32;
+  --map-wall-hi: #695145;
+  --map-corridor: #e7e1d6;
+}
+
+.tactical-grid.theme-cave {
+  --map-floor: #cec3b6;
+  --map-grid-line: #9e9182;
+  --map-wall: #3d332a;
+  --map-wall-hi: #5a4c40;
+  --map-corridor: #e0d6c9;
+}
+
+.tactical-grid.theme-tower {
+  --map-floor: #d9deeb;
+  --map-grid-line: #9ea8c4;
+  --map-wall: #2b314a;
+  --map-wall-hi: #434c70;
+  --map-corridor: #edf0fa;
+}
+
+.tactical-grid.theme-manor {
+  --map-floor: #e7ddd0;
+  --map-grid-line: #bfa994;
+  --map-wall: #472824;
+  --map-wall-hi: #683c36;
+  --map-corridor: #dfbfc2;
 }
 
 .grid-cell {
@@ -2179,45 +2341,152 @@ button {
   min-height: 38px;
   border: none;
   padding: 0;
-  background: var(--bg-elevated);
+  background: var(--map-floor);
   display: grid;
   place-items: center;
-  transition: background 0.12s ease;
+  transition: filter 0.1s ease, box-shadow 0.1s ease;
+}
+
+.theme-tavern .grid-cell:not([class*="terrain-"]) {
+  background-image: repeating-linear-gradient(
+    0deg,
+    transparent 0 11px,
+    rgba(95, 58, 22, 0.08) 11px 12px
+  );
+}
+
+.theme-dungeon .grid-cell:not([class*="terrain-"]),
+.theme-street .grid-cell:not([class*="terrain-"]) {
+  background-image: radial-gradient(rgba(0, 0, 0, 0.04) 1px, transparent 1px);
+  background-size: 9px 9px;
+}
+
+.theme-forest .grid-cell:not([class*="terrain-"]) {
+  background-image: radial-gradient(rgba(45, 92, 34, 0.12) 1.5px, transparent 1.5px);
+  background-size: 11px 11px;
 }
 
 .grid-cell:hover {
-  background: var(--bg-surface-hover);
+  filter: brightness(0.95);
 }
 
 .grid-cell.is-reachable {
-  background: hsla(146, 46%, 36%, 0.14);
+  box-shadow: inset 0 0 0 2px hsla(146, 56%, 34%, 0.58), inset 0 0 12px hsla(146, 56%, 40%, 0.24);
 }
 
 .grid-cell.is-reachable:hover {
-  background: hsla(146, 46%, 36%, 0.26);
+  box-shadow: inset 0 0 0 2px hsla(146, 62%, 30%, 0.85), inset 0 0 14px hsla(146, 56%, 40%, 0.38);
 }
 
+/* === 16 ELEMENTOS DE ESCENARIO === */
 .grid-cell.terrain-wall {
-  background: hsl(24, 18%, 26%);
+  background: linear-gradient(135deg, var(--map-wall-hi) 0%, var(--map-wall) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 -2px 4px rgba(0, 0, 0, 0.35);
   color: #fff;
 }
 
+.grid-cell.terrain-corridor {
+  background: var(--map-corridor);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+}
+
+.grid-cell.terrain-door {
+  background: linear-gradient(135deg, #9a6536 0%, #744720 100%);
+  box-shadow: inset 0 0 0 2px #d9a75a;
+  cursor: pointer;
+}
+
+.grid-cell.terrain-door_open {
+  background: var(--map-corridor);
+  box-shadow: inset 0 0 0 2px rgba(138, 90, 43, 0.55);
+}
+
+.grid-cell.terrain-pillar {
+  background: radial-gradient(circle at 38% 35%, #b8b1a5 0%, #6e675d 72%, #4a453e 100%);
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.25);
+}
+
+.grid-cell.terrain-table {
+  background: linear-gradient(135deg, #c68e53 0%, #a26e37 100%);
+  box-shadow: inset 0 0 0 2px rgba(84, 48, 18, 0.45);
+}
+
+.grid-cell.terrain-barrel {
+  background: linear-gradient(135deg, #b8824c 0%, #8b5b2f 100%);
+  box-shadow: inset 0 0 0 2px rgba(68, 40, 14, 0.45);
+}
+
+.grid-cell.terrain-altar {
+  background: linear-gradient(135deg, #8e7aa3 0%, #5b496e 100%);
+  box-shadow: inset 0 0 0 2px #d9b563;
+}
+
+.grid-cell.terrain-brazier {
+  background: radial-gradient(circle at center, #ffb94e 0%, #d96b27 56%, #59331e 100%);
+  box-shadow: inset 0 0 8px rgba(255, 198, 70, 0.65);
+}
+
+.grid-cell.terrain-rock,
 .grid-cell.terrain-half {
-  background: hsla(37, 65%, 48%, 0.22);
+  background: radial-gradient(circle at 35% 32%, #a8a49c 0%, #79746c 80%);
+  box-shadow: inset 0 -2px 4px rgba(0, 0, 0, 0.22);
+}
+
+.grid-cell.terrain-bush,
+.grid-cell.terrain-difficult {
+  background: radial-gradient(circle at 40% 35%, #86b36b 0%, #538042 100%);
+}
+
+.grid-cell.terrain-tree {
+  background: radial-gradient(circle at 35% 35%, #5b9146 0%, #2c5725 85%);
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.18);
+}
+
+.grid-cell.terrain-water {
+  background: linear-gradient(135deg, #62a7cc 0%, #3d7ea8 100%);
+  box-shadow: inset 0 0 6px rgba(255, 255, 255, 0.35);
+}
+
+.grid-cell.terrain-pit {
+  background: radial-gradient(circle at center, #141217 0%, #26222a 68%, #47404d 100%);
+  box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.78);
+}
+
+.grid-cell.terrain-crystal {
+  background: radial-gradient(circle at 35% 30%, #9ce8ff 0%, #4b94c7 60%, #385185 100%);
+  box-shadow: inset 0 0 8px rgba(202, 245, 255, 0.7);
+}
+
+.grid-cell.terrain-trap {
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--map-floor),
+    var(--map-floor) 6px,
+    rgba(217, 134, 34, 0.26) 6px,
+    rgba(217, 134, 34, 0.26) 11px
+  );
+  box-shadow: inset 0 0 0 1px rgba(196, 112, 20, 0.55);
 }
 
 .grid-cell.terrain-three_quarters {
-  background: hsla(26, 62%, 44%, 0.34);
-}
-
-.grid-cell.terrain-difficult {
-  background: hsla(126, 36%, 38%, 0.24);
+  background: hsla(26, 62%, 44%, 0.42);
 }
 
 .terrain-glyph {
-  font-size: 0.9rem;
-  opacity: 0.85;
+  font-size: 0.96rem;
+  line-height: 1;
+  opacity: 0.92;
   pointer-events: none;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.28));
+}
+
+.terrain-corridor .terrain-glyph {
+  opacity: 0.25;
+  font-size: 0.65rem;
+}
+
+[data-theme="dark"] .tactical-grid {
+  filter: brightness(0.92);
 }
 
 .grid-token {

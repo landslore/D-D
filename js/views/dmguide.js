@@ -4,6 +4,8 @@
 import { store } from '../store.js';
 import { ADVENTURES_CATALOG, ADVENTURE_MAP, getAllScenes } from '../adventures/index.js';
 import { calcInitiative, escapeHtml, todayISO, uid } from '../utils.js';
+import { applyBlueprintToCombatGrid, getEncounterBlueprint, MAP_THEME_MAP } from './mapCatalog.js';
+import { autoPlaceCombatantsOnGrid } from './combatGrid.js';
 
 let spoilerHidden = false;
 
@@ -222,10 +224,16 @@ export function renderDmGuideView(container, ctx) {
           ` : ''}
 
           <!-- Encuentro de combate -->
-          ${(scene.encounters && scene.encounters.length > 0) ? `
+          ${(scene.encounters && scene.encounters.length > 0) ? (() => {
+            const encBp = getEncounterBlueprint(scene.id);
+            const encTheme = encBp ? MAP_THEME_MAP[encBp.theme] : null;
+            return `
             <div class="dm-block dm-encounter-box mb-2">
-              <div class="flex-between mb-1" style="flex-wrap:wrap;">
-                <h3>⚔ Encuentro de esta escena</h3>
+              <div class="flex-between mb-1" style="flex-wrap:wrap;gap:0.5rem;">
+                <div class="flex-row" style="gap:0.45rem;flex-wrap:wrap;">
+                  <h3>⚔ Encuentro de esta escena</h3>
+                  ${encBp ? `<span class="tag tag-gold">🗺 Mapa precargado: ${encTheme ? `${encTheme.icon} ` : ''}${escapeHtml(encBp.title)}</span>` : ''}
+                </div>
                 <button class="btn btn-primary btn-sm" id="btn-launch-encounter">⚔ Lanzar Encuentro al Combate</button>
               </div>
               <div class="dm-monsters-grid">
@@ -240,7 +248,8 @@ export function renderDmGuideView(container, ctx) {
                 `).join('')}
               </div>
             </div>
-          ` : ''}
+            `;
+          })() : ''}
 
           <!-- Pistas, secretos y tesoro -->
           ${scene.cluesAndLoot ? `
@@ -382,13 +391,29 @@ export function renderDmGuideView(container, ctx) {
         }
       });
 
+      // Limpiar posiciones anteriores para colocarlos en el nuevo escenario del encuentro
+      heroesOnly.forEach(cmb => {
+        delete cmb.x;
+        delete cmb.y;
+      });
+
       c.combat.combatants = heroesOnly;
       c.combat.phase = 'setup';
       c.combat.round = 1;
       c.combat.activeIndex = 0;
       c.combat.pendingConcentration = null;
+
+      // Precargar automáticamente el mapa ambientado del encuentro (si existe para esta escena)
+      const encBp = getEncounterBlueprint(scene.id);
+      if (encBp) {
+        applyBlueprintToCombatGrid(c.combat, encBp);
+      }
+      autoPlaceCombatantsOnGrid(c.combat, true);
     });
-    ctx.showToast('Encuentro cargado. ¡Pide las iniciativas en la mesa para empezar la Ronda 1!');
+    const encBp = getEncounterBlueprint(scene.id);
+    ctx.showToast(encBp
+      ? `Encuentro y mapa "${encBp.title}" cargados. ¡Pide las iniciativas para empezar!`
+      : 'Encuentro cargado. ¡Pide las iniciativas en la mesa para empezar la Ronda 1!');
     ctx.navigate('combat');
   });
 

@@ -64,9 +64,14 @@ function normalizeCampaign(c) {
             ? {
                 cols: Number(c.combat.grid.cols) || 12,
                 rows: Number(c.combat.grid.rows) || 8,
-                cells: c.combat.grid.cells && typeof c.combat.grid.cells === 'object' ? c.combat.grid.cells : {}
+                theme: c.combat.grid.theme || 'dungeon',
+                title: c.combat.grid.title || '',
+                sourceSceneId: c.combat.grid.sourceSceneId || null,
+                cells: c.combat.grid.cells && typeof c.combat.grid.cells === 'object' ? c.combat.grid.cells : {},
+                heroSpawns: Array.isArray(c.combat.grid.heroSpawns) ? c.combat.grid.heroSpawns : [],
+                foeSpawns: Array.isArray(c.combat.grid.foeSpawns) ? c.combat.grid.foeSpawns : []
               }
-            : { cols: 12, rows: 8, cells: {} },
+            : { cols: 12, rows: 8, theme: 'dungeon', title: '', sourceSceneId: null, cells: {}, heroSpawns: [], foeSpawns: [] },
           pendingConcentration: c.combat.pendingConcentration || null
         }
       : {
@@ -75,7 +80,7 @@ function normalizeCampaign(c) {
           activeIndex: 0,
           combatants: [],
           log: [],
-          grid: { cols: 12, rows: 8, cells: {} },
+          grid: { cols: 12, rows: 8, theme: 'dungeon', title: '', sourceSceneId: null, cells: {}, heroSpawns: [], foeSpawns: [] },
           pendingConcentration: null
         }
   };
