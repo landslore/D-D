@@ -192,11 +192,79 @@ export function renderDmGuideView(container, ctx) {
 
           <h2 style="font-size:1.45rem;margin:0.4rem 0 1rem;">${escapeHtml(scene.title)}</h2>
 
-          <!-- Caja de lectura en voz alta -->
+          <!-- Caja de lectura en voz alta (soporta varios párrafos narrativos) -->
           ${scene.readAloud ? `
             <div class="read-aloud-box mb-2">
               <div class="read-aloud-label">📖 Leer en voz alta a los jugadores</div>
-              <p>${escapeHtml(scene.readAloud)}</p>
+              ${(Array.isArray(scene.readAloud) ? scene.readAloud : String(scene.readAloud).split(/\n\n+/)).map(par => `
+                <p>${escapeHtml(par.trim())}</p>
+              `).join('')}
+            </div>
+          ` : ''}
+
+          <!-- Atmósfera y Sentidos -->
+          ${scene.atmosphere ? `
+            <div class="dm-block mb-2">
+              <h3>🎭 Atmósfera y Sentidos</h3>
+              <div class="dm-atmosphere-grid">
+                ${scene.atmosphere.light ? `
+                  <div class="dm-atmo-card">
+                    <span class="dm-atmo-label">🕯 Iluminación</span>
+                    <p>${escapeHtml(scene.atmosphere.light)}</p>
+                  </div>
+                ` : ''}
+                ${scene.atmosphere.sounds ? `
+                  <div class="dm-atmo-card">
+                    <span class="dm-atmo-label">🔊 Sonidos</span>
+                    <p>${escapeHtml(scene.atmosphere.sounds)}</p>
+                  </div>
+                ` : ''}
+                ${scene.atmosphere.smells ? `
+                  <div class="dm-atmo-card">
+                    <span class="dm-atmo-label">🌿 Olores y Aire</span>
+                    <p>${escapeHtml(scene.atmosphere.smells)}</p>
+                  </div>
+                ` : ''}
+                ${scene.atmosphere.mood ? `
+                  <div class="dm-atmo-card">
+                    <span class="dm-atmo-label">🎵 Tono y Música</span>
+                    <p>${escapeHtml(scene.atmosphere.mood)}</p>
+                  </div>
+                ` : ''}
+              </div>
+            </div>
+          ` : ''}
+
+          <!-- Voces y Diálogos listos para interpretar -->
+          ${(scene.dialogues && scene.dialogues.length > 0) ? `
+            <div class="dm-block mb-2">
+              <h3>💬 Voces y Diálogos para Interpretar</h3>
+              <div class="dm-dialogues-list">
+                ${scene.dialogues.map(dlg => `
+                  <div class="dm-dialogue-card">
+                    <div class="dm-dialogue-header">
+                      <strong>${escapeHtml(dlg.speaker)}</strong>
+                      ${dlg.voice ? `<span class="dm-dialogue-voice">${escapeHtml(dlg.voice)}</span>` : ''}
+                    </div>
+                    <p class="dm-dialogue-line">«${escapeHtml(dlg.line)}»</p>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
+
+          <!-- Detalles del entorno (si investigan o preguntan) -->
+          ${(scene.details && scene.details.length > 0) ? `
+            <div class="dm-block mb-2">
+              <h3>🔍 Si los jugadores miran más de cerca...</h3>
+              <div class="dm-details-grid">
+                ${scene.details.map(det => `
+                  <div class="dm-detail-card">
+                    <strong>${escapeHtml(det.title)}</strong>
+                    <p class="small">${escapeHtml(det.text)}</p>
+                  </div>
+                `).join('')}
+              </div>
             </div>
           ` : ''}
 
