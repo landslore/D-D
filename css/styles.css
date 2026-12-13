@@ -1754,7 +1754,7 @@ button {
   border: 1px solid var(--border-subtle);
   border-left: 4px solid var(--accent-primary);
   border-radius: var(--radius-md);
-  padding: 1rem 1.15rem;
+  padding: 1.1rem 1.25rem;
 }
 
 .read-aloud-label {
@@ -1763,14 +1763,118 @@ button {
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--accent-primary);
-  margin-bottom: 0.45rem;
+  margin-bottom: 0.55rem;
 }
 
 .read-aloud-box p {
   font-family: var(--font-display);
   font-size: 1.03rem;
-  line-height: 1.62;
+  line-height: 1.68;
   color: var(--ink-primary);
+  margin-bottom: 0.7rem;
+}
+
+.read-aloud-box p:last-child {
+  margin-bottom: 0;
+}
+
+.dm-atmosphere-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem;
+}
+
+.dm-atmo-card {
+  background: var(--bg-surface-alt);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 0.6rem 0.75rem;
+}
+
+.dm-atmo-label {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--accent-gold);
+  margin-bottom: 0.22rem;
+}
+
+.dm-atmo-card p {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.48;
+  color: var(--ink-secondary);
+}
+
+.dm-dialogues-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.dm-dialogue-card {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-left: 3px solid var(--accent-gold);
+  border-radius: var(--radius-sm);
+  padding: 0.68rem 0.88rem;
+}
+
+.dm-dialogue-header {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.25rem;
+  font-size: 0.86rem;
+}
+
+.dm-dialogue-voice {
+  font-size: 0.77rem;
+  font-style: italic;
+  color: var(--ink-muted);
+}
+
+.dm-dialogue-line {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 0.96rem;
+  line-height: 1.56;
+  color: var(--ink-primary);
+}
+
+.dm-details-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 0.55rem;
+}
+
+.dm-detail-card {
+  background: var(--bg-surface-alt);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 0.65rem 0.8rem;
+}
+
+.dm-detail-card strong {
+  display: block;
+  font-size: 0.84rem;
+  color: var(--accent-primary);
+  margin-bottom: 0.22rem;
+}
+
+.dm-detail-card p {
+  margin: 0;
+  line-height: 1.48;
+  color: var(--ink-secondary);
+}
+
+@media (max-width: 720px) {
+  .dm-atmosphere-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .dm-block h3 {
